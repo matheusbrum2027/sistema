@@ -32,7 +32,16 @@ declare(strict_types=1);
           </a>
           <?php continue; ?>
         <?php endif; ?>
-        <details class="nav-group" data-group="<?= e($group['id']) ?>" open>
+        <?php
+          $grupoAberto = false;
+          foreach ($group['items'] as $itemAberto) {
+              if ($current === ($itemAberto['id'] ?? '')) {
+                  $grupoAberto = true;
+                  break;
+              }
+          }
+        ?>
+        <details class="nav-group" data-group="<?= e($group['id']) ?>"<?= $grupoAberto ? ' open' : '' ?>>
           <summary>
             <span class="nav-ico"><?= icon($group['icon']) ?></span>
             <span><?= e($group['label']) ?></span>

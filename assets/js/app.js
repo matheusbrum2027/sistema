@@ -32,6 +32,9 @@
   document.querySelector('[data-nav-toggle]')?.addEventListener('click', () => {
     side?.classList.toggle('is-open');
     scrim?.classList.toggle('show');
+    if (side?.classList.contains('is-open')) {
+      side.querySelector('.nav-link.active')?.scrollIntoView({ block: 'nearest' });
+    }
   });
   scrim?.addEventListener('click', fecharMenu);
   function avisarFlash(root) {
