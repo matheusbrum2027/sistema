@@ -192,7 +192,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-r
   <label>Estado
     <select name="estado">
       <option value="">Todos os estados</option>
-      <?php foreach (['pendente' => 'Pendente', 'reserva' => 'Reserva', 'andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'] as $k => $lab): ?>
+      <?php foreach (status_reserva_lista() as $k => $lab): ?>
         <option value="<?= e($k) ?>"<?= $estado === $k ? ' selected' : '' ?>><?= e($lab) ?></option>
       <?php endforeach; ?>
     </select>
@@ -362,6 +362,12 @@ if (is_array($edit)) {
     }
 }
 $timeEdit = array_values(array_unique(array_filter(array_merge([(int) (is_array($edit) ? ($edit['motorista_id'] ?? 0) : 0)], $extrasEdit))));
+$repassesForm = [];
+if (pode_ver_financeiro() && is_array($edit)) {
+    foreach (repasses_da_reserva($edit) as $rid => $rval) {
+        $repassesForm[(string) $rid] = number_format((float) $rval, 2, ',', '');
+    }
+}
 $frotaEngate = [];
 foreach ($db['motoristas'] as $m) {
     $mid = (int) $m['id'];
@@ -522,7 +528,7 @@ $catEdit = in_array($catAtual, $catsOk, true) ? $catAtual : '';
       </div>
 
       <div class="bloco" data-show="trajetos">
-        <p class="hint">Cada destino vira uma reserva com número próprio na agenda e na tabela. O valor e o repasse são divididos entre elas. Mínimo 2 destinos.</p>
+        <p class="hint">Cada destino vira uma reserva com número próprio na agenda e na tabela. O valor cobrado é dividido entre elas. O repasse fica com o motorista colocado em cada destino. Mínimo 2 destinos.</p>
         <div id="trajeto-lista">
           <?php foreach ($trechosForm as $i => $tr): ?>
             <div class="box trajeto">
@@ -655,7 +661,7 @@ $catEdit = in_array($catAtual, $catsOk, true) ? $catAtual : '';
       </div>
       <label class="extra-row">
         <input type="checkbox" name="esconder" value="1"<?= !empty($edit['esconder_valores']) ? ' checked' : '' ?>>
-        <span><strong>Esconder valores</strong><small>O PDF de confirmação nunca leva o repasse do motorista. Com esta opção, o valor cobrado do cliente também sai do PDF e do painel do motorista.</small></span>
+        <span><strong>Esconder valores</strong><small>O PDF de confirmação nunca leva o repasse do motorista. Com esta opção, o valor cobrado do cliente sai do PDF e do painel do motorista. O repasse de cada motorista continua visível só para ele.</small></span>
       </label>
       <?php else: ?>
       <p class="hint">Os valores e o faturamento ficam com o administrador. Esta alteração não mexe neles.</p>
@@ -663,11 +669,11 @@ $catEdit = in_array($catAtual, $catsOk, true) ? $catAtual : '';
       <label class="field">Status da reserva
         <?php if ($edit): ?><input type="hidden" name="status_visto" value="<?= e((string) ($edit['status'] ?? '')) ?>"><?php endif; ?>
         <select name="status" data-status-inicial="<?= e((string) ($edit['status'] ?? 'pendente')) ?>">
-          <?php foreach (['pendente' => 'Pendente', 'reserva' => 'Reserva', 'andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'] as $k => $lab): ?>
+          <?php foreach (status_reserva_lista() as $k => $lab): ?>
             <option value="<?= e($k) ?>"<?= ($edit['status'] ?? 'pendente') === $k ? ' selected' : '' ?>><?= e($lab) ?></option>
           <?php endforeach; ?>
         </select>
-        <span class="hint">Em Concluída, com repasse &gt; 0, gera automaticamente a despesa do motorista no Financeiro.</span>
+        <span class="hint">Em Concluída ou No-show, com repasse &gt; 0, gera a despesa do motorista. No-show mantém a receita: o valor do cliente continua a receber.</span>
       </label>
       <label class="field">Observações
         <textarea name="obs" maxlength="8000" placeholder="Caixa do rodapé. Uma informação por linha. O motorista e o cliente veem este texto."><?= e($campo('obs')) ?></textarea>
@@ -693,7 +699,7 @@ foreach ($db['motoristas'] as $m) {
     $nomesMot[(int) $m['id']] = (string) $m['nome'];
 }
 ?>
-<script type="application/json" id="ocupacao-motoristas"><?= json_encode(['intervalo' => intervalo_motorista($db), 'editando' => (int) ($edit['id'] ?? 0), 'nomes' => $nomesMot, 'ocupacao' => $ocupacao, 'perna' => $pernaForm, 'ordem' => $ordemForm, 'time' => $timeEdit, 'repasse' => pode_ver_financeiro() && $edit ? number_format((float) ($edit['repasse'] ?? 0), 2, ',', '') : '0,00'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="ocupacao-motoristas"><?= json_encode(['intervalo' => intervalo_motorista($db), 'editando' => (int) ($edit['id'] ?? 0), 'nomes' => $nomesMot, 'ocupacao' => $ocupacao, 'perna' => $pernaForm, 'ordem' => $ordemForm, 'time' => $timeEdit, 'repasse' => pode_ver_financeiro() && $edit ? number_format((float) ($edit['repasse'] ?? 0), 2, ',', '') : '0,00', 'repasses' => $repassesForm === [] ? new stdClass() : $repassesForm], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
 <?php if (is_array($draft)): ?>
 <script type="application/json" id="reserva-rascunho"><?= json_encode($draft, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
 <?php endif; ?>
@@ -767,6 +773,8 @@ foreach ($db['motoristas'] as $m) {
   form.addEventListener('change', syncConflito);
   form.addEventListener('input', (ev) => { if (ev.target.type === 'date' || ev.target.type === 'time') syncConflito(); });
   form.addEventListener('submit', (ev) => {
+    if (typeof guardarRepassesVisuais === 'function') guardarRepassesVisuais();
+    if (typeof sincronizarEquipe === 'function') sincronizarEquipe();
     if (typeof syncRepasseHidden === 'function') syncRepasseHidden();
     if (!syncConflito()) {
       ev.preventDefault();
@@ -793,8 +801,19 @@ foreach ($db['motoristas'] as $m) {
   const repasses = {};
   if (dadosOcup.time && dadosOcup.time.length && dadosOcup.perna) {
     times[dadosOcup.perna] = dadosOcup.time.slice();
-    if (!repasses[dadosOcup.perna]) repasses[dadosOcup.perna] = {};
-    if (dadosOcup.time[0]) repasses[dadosOcup.perna][dadosOcup.time[0]] = dadosOcup.repasse || '0,00';
+    repasses[dadosOcup.perna] = {};
+    const mapa = dadosOcup.repasses && !Array.isArray(dadosOcup.repasses) ? dadosOcup.repasses : {};
+    const temMapa = Object.keys(mapa).length > 0;
+    dadosOcup.time.forEach((id, ordem) => {
+      const valor = mapa[id] !== undefined ? mapa[id] : mapa[String(id)];
+      if (valor !== undefined && valor !== null && valor !== '') {
+        repasses[dadosOcup.perna][id] = valor;
+      } else if (!temMapa && ordem === 0) {
+        repasses[dadosOcup.perna][id] = dadosOcup.repasse || '0,00';
+      } else {
+        repasses[dadosOcup.perna][id] = '0,00';
+      }
+    });
   }
 
   function tituloSlot(chave, i) {
@@ -848,6 +867,11 @@ foreach ($db['motoristas'] as $m) {
         input.name = 'equipe[' + chave + '][]';
         input.value = String(id);
         oculto.appendChild(input);
+        const rep = document.createElement('input');
+        rep.type = 'hidden';
+        rep.name = 'repasse_equipe[' + chave + '][' + id + ']';
+        rep.value = (repasses[chave] && repasses[chave][id] !== undefined) ? repasses[chave][id] : '0,00';
+        oculto.appendChild(rep);
       });
     });
     syncRepasseHidden();
@@ -891,7 +915,7 @@ foreach ($db['motoristas'] as $m) {
         campo.inputMode = 'decimal';
         campo.className = 'engate-repasse-input';
         campo.placeholder = '0,00';
-        campo.value = (repasses[chave] && repasses[chave][id]) ? repasses[chave][id] : (ordem === 0 && editing ? (dadosOcup.repasse || '0,00') : '0,00');
+        campo.value = (repasses[chave] && repasses[chave][id] !== undefined) ? repasses[chave][id] : '0,00';
         campo.addEventListener('input', syncRepasseHidden);
         caixa.appendChild(campo);
         posto.appendChild(topo);

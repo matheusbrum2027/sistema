@@ -498,7 +498,15 @@ td.actions > a.btn:first-child { margin-left: 0; }
 .badge-pendente, .badge-aberto, .badge-andamento { background: #fff1e6; color: #b45309; }
 .badge-reserva, .badge-nova, .badge-previsto { background: var(--blue-soft); color: var(--blue); }
 .badge-concluida, .badge-pago, .badge-recebido, .badge-aprovada, .badge-ativo { background: var(--green-soft); color: var(--green); }
+.badge-noshow { background: #fff4e5; color: #9a6700; }
 .badge-cancelada, .badge-recusada, .badge-inativo { background: var(--red-soft); color: var(--red); }
+.ficha-repasse {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 12px 14px; border-radius: 12px;
+  background: #fff7f2; border: 1px solid #f6c7a8;
+}
+.ficha-repasse span { font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #9a4b12; }
+.ficha-repasse strong { font-size: 22px; color: #c2410c; }
 .badge-manutencao { background: #fff1e6; color: #b45309; }
 
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -2148,10 +2156,12 @@ html[data-theme="dark"] .nav-scroll::-webkit-scrollbar-thumb { background: #4650
   .cal-foco .chip-frota.frota-mini { background: #f48c06; color: #1a1200; }
   .cal-foco .chip-frota.frota-lugares { background: #4f46e5; }
   .cal-foco .chip-frota.frota-carro { background: #f26b1a; }
-  .cal-foco .chip-place, .cal-foco .chip-obs {
+  .cal-foco .chip-place, .cal-foco .chip-repasse, .cal-foco .chip-obs {
     grid-column: 1 / -1; display: block; min-width: 0; max-width: 100%;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff;
+    overflow: hidden; color: #fff;
   }
+  .cal-foco .chip-place { white-space: normal; line-height: 1.35; font-weight: 750; }
+  .cal-foco .chip-repasse { font-weight: 800; }
   .cal-foco .chip-obs {
     white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
   }

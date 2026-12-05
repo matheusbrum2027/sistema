@@ -32,7 +32,7 @@ function relatorio_consulta(array $db): array
     }
     $mot = (int) ($_GET['mot'] ?? 0);
     $estado = (string) ($_GET['estado'] ?? '');
-    $estados = ['', 'todas', 'pendente', 'reserva', 'andamento', 'concluida', 'cancelada'];
+    $estados = array_merge(['', 'todas'], array_keys(status_reserva_lista()));
     if (!in_array($estado, $estados, true)) {
         $estado = '';
     }
@@ -139,6 +139,7 @@ function relatorio_consulta(array $db): array
         'reserva' => 'Reserva',
         'andamento' => 'Em andamento',
         'concluida' => 'Concluída',
+        'noshow' => 'No-show',
         'cancelada' => 'Cancelada',
         default => 'Ativas, sem canceladas',
     };

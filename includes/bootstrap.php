@@ -438,6 +438,7 @@ function status_label(string $status): string
         'reserva' => 'Reserva',
         'andamento' => 'Em andamento',
         'concluida' => 'Concluída',
+        'noshow' => 'No-show',
         'cancelada' => 'Cancelada',
         'ativo' => 'Ativo',
         'inativo' => 'Inativo',
@@ -456,6 +457,19 @@ function status_label(string $status): string
 function status_badge(string $status): string
 {
     return '<span class="badge badge-' . e($status) . '">' . e(status_label($status)) . '</span>';
+}
+
+/** @return array<string, string> */
+function status_reserva_lista(): array
+{
+    return [
+        'pendente' => 'Pendente',
+        'reserva' => 'Reserva',
+        'andamento' => 'Em andamento',
+        'concluida' => 'Concluída',
+        'noshow' => 'No-show',
+        'cancelada' => 'Cancelada',
+    ];
 }
 
 function delta_pill(float $pct): string
@@ -2384,7 +2398,7 @@ function acao_legada(array &$db, string $action): array
 
         case 'set_transfer_status':
             $i = index_of($db['transfers'], (int) post('id'));
-            $new = one_of(post('status'), ['pendente', 'reserva', 'andamento', 'concluida', 'cancelada'], '');
+            $new = one_of(post('status'), array_keys(status_reserva_lista()), '');
             if ($i === null || $new === '') {
                 $err = 'Não foi possível atualizar a viagem.';
                 break;

@@ -191,9 +191,9 @@ function reserva_linhas(array $db, array $trip): array
             $linhas['Cupom'],
             $linhas['Faturado']
         );
+        $linhas['Seu repasse'] = brl(repasse_do_motorista($trip, (int) ($_SESSION['motorista_id'] ?? 0)));
         if (!$esconde) {
             $linhas['Valor'] = brl((float) ($trip['valor'] ?? 0));
-            $linhas['Seu repasse'] = brl((float) ($trip['repasse'] ?? 0));
         }
     } elseif (!$esconde) {
         $linhas['Valor'] = brl((float) ($trip['valor'] ?? 0));
@@ -457,6 +457,9 @@ function reserva_detalhes(array $db, array $trip): void
     echo '<p class="ficha-hero-sub">' . e($tipo) . ($categoria !== '' && $categoria !== '—' ? ' · ' . e($categoria) : '') . '</p></div>';
     echo '<span class="badge badge-' . e($status) . '">' . e(reserva_status_rotulo($status)) . '</span>';
     echo '</div>';
+    if ($painelMotorista) {
+        echo '<p class="ficha-repasse"><span>Seu repasse</span><strong>' . e(brl(repasse_do_motorista($trip, (int) ($_SESSION['motorista_id'] ?? 0)))) . '</strong></p>';
+    }
     echo '<dl class="ficha-meta">';
     foreach (['Telefone', 'Email', 'CPF/CNPJ', 'Quem Viaja'] as $chave) {
         if (!array_key_exists($chave, $ficha['cliente'])) {
@@ -503,7 +506,7 @@ function reserva_detalhes(array $db, array $trip): void
         echo '</section>';
     }
     echo '<div class="ficha-par">';
-    reserva_ficha_cartao('Valores e pagamento', $ficha['valores'], 'Valor Total');
+    reserva_ficha_cartao('Valores e pagamento', $ficha['valores'], $painelMotorista ? 'Seu repasse' : 'Valor Total');
     reserva_ficha_cartao('Motoristas e repasses', $ficha['motoristas']);
     echo '</div>';
     $textoObs = trim((string) ($ficha['observacoes'] ?? ''));
@@ -1260,7 +1263,7 @@ function reserva_dialogos(array $db, array $trip, bool $admin, string $contexto 
             <input type="hidden" name="id" value="<?= $id ?>">
             <label class="dlg-status-rotulo">Status
               <select class="dlg-status-sel" name="status">
-                <?php foreach (['pendente' => 'Pendente', 'reserva' => 'Reservada', 'andamento' => 'Em andamento', 'concluida' => 'Concluída', 'cancelada' => 'Cancelada'] as $k => $lab): ?>
+                <?php foreach (['pendente' => 'Pendente', 'reserva' => 'Reservada', 'andamento' => 'Em andamento', 'concluida' => 'Concluída', 'noshow' => 'No-show', 'cancelada' => 'Cancelada'] as $k => $lab): ?>
                   <option value="<?= e($k) ?>"<?= ($trip['status'] ?? '') === $k ? ' selected' : '' ?>><?= e($lab) ?></option>
                 <?php endforeach; ?>
               </select>

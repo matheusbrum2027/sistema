@@ -112,18 +112,48 @@ foreach ($todas as $trip) {
             if ($admin) {
                 $faixa['cliente'] = $trip['cliente'];
             }
-            $inverteFaixa = $leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta';
-            $faixa['de'] = (string) ($inverteFaixa ? $trip['destino'] : $trip['origem']);
-            $faixa['para'] = (string) ($inverteFaixa ? $trip['origem'] : $trip['destino']);
+            if ($leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta') {
+                $deRota = trim((string) ($trip['volta_origem'] ?? ''));
+                $paraRota = trim((string) ($trip['volta_destino'] ?? ''));
+                $faixa['de'] = $deRota !== '' ? $deRota : (string) ($trip['destino'] ?? '');
+                $faixa['para'] = $paraRota !== '' ? $paraRota : (string) ($trip['origem'] ?? '');
+            } elseif ($leg['kind'] === 'volta') {
+                $deRota = trim((string) ($trip['volta_origem'] ?? ''));
+                $paraRota = trim((string) ($trip['volta_destino'] ?? ''));
+                $faixa['de'] = $deRota !== '' ? $deRota : (string) ($trip['origem'] ?? '');
+                $faixa['para'] = $paraRota !== '' ? $paraRota : (string) ($trip['destino'] ?? '');
+            } else {
+                $faixa['de'] = (string) ($trip['origem'] ?? '');
+                $faixa['para'] = (string) ($trip['destino'] ?? '');
+            }
+            if (!$admin) {
+                $faixa['repasse'] = repasse_do_motorista($trip, $meuId);
+            }
             $byDay[$dataLeg][] = $leg + $faixa;
         }
-        if ($statusTrip !== 'concluida' && $dataLeg >= $hojeIso && $dataLeg <= $limiteIso) {
-            $inverte = $leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta';
+        if (!in_array($statusTrip, ['concluida', 'noshow'], true) && $dataLeg >= $hojeIso && $dataLeg <= $limiteIso) {
+            if ($leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta') {
+                $deCard = trim((string) ($trip['volta_origem'] ?? ''));
+                $paraCard = trim((string) ($trip['volta_destino'] ?? ''));
+                $deCard = $deCard !== '' ? $deCard : (string) ($trip['destino'] ?? '');
+                $paraCard = $paraCard !== '' ? $paraCard : (string) ($trip['origem'] ?? '');
+            } elseif ($leg['kind'] === 'volta') {
+                $deCard = trim((string) ($trip['volta_origem'] ?? ''));
+                $paraCard = trim((string) ($trip['volta_destino'] ?? ''));
+                $deCard = $deCard !== '' ? $deCard : (string) ($trip['origem'] ?? '');
+                $paraCard = $paraCard !== '' ? $paraCard : (string) ($trip['destino'] ?? '');
+            } else {
+                $deCard = (string) ($trip['origem'] ?? '');
+                $paraCard = (string) ($trip['destino'] ?? '');
+            }
             $card = [
-                'de' => (string) ($inverte ? $trip['destino'] : $trip['origem']),
-                'para' => (string) ($inverte ? $trip['origem'] : $trip['destino']),
+                'de' => $deCard,
+                'para' => $paraCard,
                 'status' => $statusTrip,
             ];
+            if (!$admin) {
+                $card['repasse'] = repasse_do_motorista($trip, $meuId);
+            }
             if ($admin) {
                 $card['cliente'] = (string) $trip['cliente'];
             }
@@ -184,6 +214,7 @@ $cartaoAgenda = static function (array $leg, bool $admin, array $obsPorId): void
         <?= status_badge((string) ($leg['status'] ?? '')) ?>
       </span>
       <?php if ($de !== '' || $para !== ''): ?><span class="agenda-card-rota"><?= e($de) ?> → <?= e($para) ?></span><?php endif; ?>
+      <?php if (!$admin): ?><span class="agenda-card-repasse">Repasse <?= e(brl((float) ($leg['repasse'] ?? 0))) ?></span><?php endif; ?>
       <?php if ($admin && trim((string) ($leg['cliente'] ?? '')) !== ''): ?><span class="agenda-card-cli"><?= e((string) $leg['cliente']) ?></span><?php endif; ?>
       <?php if ($obsChip !== ''): ?><span class="agenda-card-obs"><?= e($obsChip) ?></span><?php endif; ?>
     </button>
@@ -238,6 +269,7 @@ if (!$admin) {
         <span class="viagem-info">
           <span class="viagem-topo"><span class="chip-meta"><span class="<?= $p['passou'] ? 'chip-late' : 'chip-ok' ?>">#<?= (int) $p['id'] ?></span> <?= e($p['label']) ?></span> <?= status_badge($p['status']) ?></span>
           <span class="viagem-rota"><?= e($p['de']) ?> → <?= e($p['para']) ?></span>
+          <?php if (!$admin): ?><span class="viagem-repasse">Repasse <?= e(brl((float) ($p['repasse'] ?? 0))) ?></span><?php endif; ?>
           <?php if ($admin): ?><span class="viagem-cli"><?= e($p['cliente']) ?></span><?php endif; ?>
           <?php $obsCard = $admin ? trim((string) ($obsPorId[(int) $p['id']] ?? '')) : ''; ?>
           <?php if ($obsCard !== ''): ?><span class="viagem-obs"><?= e($obsCard) ?></span><?php endif; ?>
@@ -394,7 +426,8 @@ if (!$admin) {
             <?php if ($frotaLbl !== ''): ?><span class="chip-frota frota-<?= e(($leg['frota'] ?? '') !== '' ? $leg['frota'] : 'carro') ?>"><?= e($frotaLbl) ?></span><?php endif; ?>
             <span class="chip-tipo"><?= e($leg['label']) ?></span>
             <span class="chip-hora"><?= e($horaLeg) ?></span>
-            <span class="chip-place"><?= e($leg['place']) ?></span>
+            <span class="chip-place"><?= e(short_place((string) ($leg['de'] ?? ''))) ?> → <?= e(short_place((string) ($leg['para'] ?? ''))) ?></span>
+            <?php if (!$admin): ?><span class="chip-repasse">Repasse <?= e(brl((float) ($leg['repasse'] ?? 0))) ?></span><?php endif; ?>
             <?php if ($obsChip !== ''): ?><span class="chip-obs"><?= e($obsChip) ?></span><?php endif; ?>
           </button>
         <?php endforeach; ?>
@@ -418,7 +451,7 @@ if (!$admin) {
     <div id="cal-foco-lista" class="cal-foco-lista"></div>
     <p id="cal-foco-vazio" class="cal-foco-vazio" hidden>Nenhuma reserva neste dia.</p>
   </section>
-  <p class="cal-note">Cada faixa: <strong>#código</strong> · frota · ida/volta · horário · local. No celular, toque o dia: as reservas se separam e dá para filtrar por ida, volta ou busca. Ida em vermelho, volta em verde.</p>
+  <p class="cal-note">Cada faixa: <strong>#código</strong> · frota · ida/volta · horário · embarque → desembarque. No celular, toque o dia: as reservas se separam e dá para filtrar por ida, volta ou busca. Ida em vermelho, volta em verde.</p>
 </div>
 <?php endif; ?>
 </div>

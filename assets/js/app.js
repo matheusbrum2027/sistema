@@ -625,10 +625,24 @@
       }
     }
   }
+  function apkNativo() {
+    if (window.FlnApp && typeof window.FlnApp.isNative === 'function') {
+      try { return !!window.FlnApp.isNative(); } catch (err) { return true; }
+    }
+    return /FLNPainelAPK|FLNTransferAPK/.test(navigator.userAgent || '');
+  }
   function baixarPdfDoLink(link) {
     const nome = (link.getAttribute('data-baixar-pdf') || link.getAttribute('download') || 'reserva.pdf').trim();
     const url = new URL(link.href, location.href);
     url.searchParams.delete('ver');
+    if (window.FlnApp && typeof window.FlnApp.baixar === 'function') {
+      window.FlnApp.baixar(url.href, nome);
+      return;
+    }
+    if (apkNativo()) {
+      window.location.assign(url.href);
+      return;
+    }
     abrirPreviaPdf(url.href, nome);
   }
   document.addEventListener('click', (event) => {

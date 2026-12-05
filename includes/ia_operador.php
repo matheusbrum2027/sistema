@@ -574,6 +574,7 @@ function ia_operador_status_normal(string $bruto): string
         'andamento', 'em andamento' => 'andamento',
         'concluida', 'concluido', 'concluída' => 'concluida',
         'cancelada', 'cancelado' => 'cancelada',
+        'noshow', 'no-show', 'no show' => 'noshow',
         default => '',
     };
 }

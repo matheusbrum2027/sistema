@@ -779,7 +779,7 @@ if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !pre
             $dirLista = 'desc';
         }
         $estadoLista = (string) ($_GET['estado'] ?? '');
-        if (!in_array($estadoLista, ['', 'pendente', 'reserva', 'andamento', 'concluida', 'cancelada'], true)) {
+        if (!in_array($estadoLista, array_merge([''], array_keys(status_reserva_lista())), true)) {
             $estadoLista = '';
         }
         $fatLista = (string) ($_GET['faturado'] ?? '');

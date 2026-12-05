@@ -558,7 +558,7 @@ function sync_trip_finance(array &$db, int $tripId): void
         $db['lancamentos'][$recI] = $receita;
     }
     $repI = find_lanc($db, $tripId, 'repasse');
-    $quer = (string) $t['status'] === 'concluida' && (float) ($t['repasse'] ?? 0) > 0;
+    $quer = in_array((string) $t['status'], ['concluida', 'noshow'], true) && (float) ($t['repasse'] ?? 0) > 0;
     if ($quer) {
         $repasse = [
             'tipo' => 'saida',
@@ -642,6 +642,7 @@ function blank_trip(int $id): array
         'quem' => 'motorista',
         'motorista_volta_id' => null,
         'extras' => [],
+        'repasses' => [],
         'pagamentos' => [],
         'esconder_valores' => false,
         'trajetos' => [],
@@ -799,6 +800,109 @@ function aplicar_equipe(array &$db, array &$item, array $ids): void
     $item['extras'] = array_values(array_slice($validos, 1));
 }
 
+function texto_dinheiro(string $s): float
+{
+    $s = str_replace(['R$', ' '], '', trim($s));
+    if (str_contains($s, ',') && str_contains($s, '.')) {
+        $s = str_replace('.', '', $s);
+        $s = str_replace(',', '.', $s);
+    } else {
+        $s = str_replace(',', '.', $s);
+    }
+    return round(max(0, (float) $s), 2);
+}
+
+/** null = o formulário antigo não enviou a divisão. array = valor de cada motorista daquele trecho. */
+function repasses_post_chave(string $chave): ?array
+{
+    if (!isset($_POST['repasse_equipe']) || !is_array($_POST['repasse_equipe'])) {
+        return null;
+    }
+    $bruto = $_POST['repasse_equipe'][$chave] ?? [];
+    if (!is_array($bruto)) {
+        return [];
+    }
+    $out = [];
+    foreach ($bruto as $id => $valor) {
+        $id = (int) $id;
+        if ($id <= 0) {
+            continue;
+        }
+        $out[$id] = texto_dinheiro((string) $valor);
+    }
+    return $out;
+}
+
+/**
+ * Repasse de cada motorista desta reserva.
+ * Sem o mapa salvo, o total fica só com o motorista principal — nunca é copiado para os extras.
+ *
+ * @return array<int, float>
+ */
+function repasses_da_reserva(array $trip): array
+{
+    $mapa = [];
+    $bruto = $trip['repasses'] ?? null;
+    if (is_array($bruto)) {
+        foreach ($bruto as $id => $valor) {
+            $id = (int) $id;
+            if ($id <= 0) {
+                continue;
+            }
+            $mapa[$id] = round(max(0, (float) $valor), 2);
+        }
+    }
+    if ($mapa !== []) {
+        return $mapa;
+    }
+    $principal = (int) ($trip['motorista_id'] ?? 0);
+    $total = round(max(0, (float) ($trip['repasse'] ?? 0)), 2);
+    if ($principal > 0 && $total > 0) {
+        $mapa[$principal] = $total;
+    }
+    return $mapa;
+}
+
+function repasse_do_motorista(array $trip, int $motoristaId): float
+{
+    if ($motoristaId <= 0) {
+        return 0.0;
+    }
+    $mapa = repasses_da_reserva($trip);
+    return round((float) ($mapa[$motoristaId] ?? 0), 2);
+}
+
+/** Grava o valor de cada motorista do trecho. O campo repasse continua sendo a soma, para o financeiro. */
+function gravar_repasses_item(array &$item, ?array $mapa, float $totalLegado): void
+{
+    $ids = [];
+    $principal = (int) ($item['motorista_id'] ?? 0);
+    if ($principal > 0) {
+        $ids[] = $principal;
+    }
+    foreach ($item['extras'] ?? [] as $extra) {
+        $eid = is_array($extra) ? (int) ($extra['id'] ?? $extra['motorista_id'] ?? 0) : (int) $extra;
+        if ($eid > 0 && !in_array($eid, $ids, true)) {
+            $ids[] = $eid;
+        }
+    }
+    $limpo = [];
+    if ($mapa === null) {
+        if ($principal > 0) {
+            $limpo[(string) $principal] = round(max(0, $totalLegado), 2);
+        }
+        $item['repasses'] = $limpo;
+        $item['repasse'] = round(max(0, $totalLegado), 2);
+        return;
+    }
+    foreach ($ids as $id) {
+        $valor = $mapa[$id] ?? $mapa[(string) $id] ?? 0;
+        $limpo[(string) $id] = round(max(0, (float) $valor), 2);
+    }
+    $item['repasses'] = $limpo;
+    $item['repasse'] = round((float) array_sum($limpo), 2);
+}
+
 function montar_reservas(array &$db, ?array $current): array
 {
     $nome = clip(post('cliente'), 80);
@@ -894,7 +998,7 @@ function montar_reservas(array &$db, ?array $current): array
             $extras[] = $eid;
         }
     }
-    $status = one_of(post('status'), ['pendente', 'reserva', 'andamento', 'concluida', 'cancelada'], (string) ($current['status'] ?? 'pendente'));
+    $status = one_of(post('status'), array_keys(status_reserva_lista()), (string) ($current['status'] ?? 'pendente'));
     if (is_array($current) && (string) ($current['status'] ?? '') === 'cancelada' && $status !== 'cancelada' && post('status_visto') !== 'cancelada') {
         $status = 'cancelada';
     }
@@ -950,6 +1054,21 @@ function montar_reservas(array &$db, ?array $current): array
     $base['faturado'] = $faturado;
     $base['faturado_em'] = $faturado ? (string) ($base['faturado_em'] ?: today()->format('Y-m-d')) : null;
     $base['meio'] = $pagamentos === [] ? '' : (count($pagamentos) === 1 ? (string) array_key_first($pagamentos) : 'misto');
+    $preservaRepasse = $guardaValor && is_array($current);
+    $selarRepasse = static function (array &$item, string $chave, ?array $mapaPronto = null, ?float $totalLegado = null) use ($preservaRepasse, $repasse, $usaEquipe): void {
+        if ($preservaRepasse) {
+            return;
+        }
+        if ((string) ($item['quem'] ?? '') === 'parceiro') {
+            $item['repasses'] = [];
+            return;
+        }
+        $mapa = $mapaPronto;
+        if ($mapa === null && $usaEquipe) {
+            $mapa = repasses_post_chave($chave);
+        }
+        gravar_repasses_item($item, $mapa, $totalLegado ?? $repasse);
+    };
     $embarque = clip(post('embarque'), 180);
     $desembarque = clip(post('desembarque'), 180);
     $data = post_date('data');
@@ -979,6 +1098,7 @@ function montar_reservas(array &$db, ?array $current): array
         if ($usaEquipe) {
             aplicar_equipe($db, $base, ids_equipe('hora'));
         }
+        $selarRepasse($base, 'hora');
         return [null, [$base]];
     }
     if ($tipo === 'trajetos') {
@@ -1008,6 +1128,7 @@ function montar_reservas(array &$db, ?array $current): array
                 'hora' => preg_match('/^\d{2}:\d{2}$/', $horaTrecho) ? $horaTrecho : '00:00',
                 'pax' => max(1, min(40, (int) ($bruto['pax'] ?? 1))),
                 'motoristas' => $usaEquipe ? ids_equipe('t' . (string) $idx) : null,
+                'repasses_mapa' => repasses_post_chave('t' . (string) $idx),
             ];
         }
         if ($trechos === []) {
@@ -1016,7 +1137,7 @@ function montar_reservas(array &$db, ?array $current): array
         if ($current === null && count($trechos) < 2) {
             return ['Inclua pelo menos dois destinos.', []];
         }
-        $montarTrecho = static function (array $base, array $trecho, int $ordem, float $valorParte, float $repasseParte) use ($db, $usaEquipe): array {
+        $montarTrecho = static function (array $base, array $trecho, int $ordem, float $valorParte, float $repasseParte) use ($db, $usaEquipe, $selarRepasse): array {
             $item = $base;
             $item['tipo'] = 'ida';
             $item['conjunto'] = 'trajetos';
@@ -1033,12 +1154,24 @@ function montar_reservas(array &$db, ?array $current): array
             if ($usaEquipe) {
                 aplicar_equipe($db, $item, is_array($trecho['motoristas'] ?? null) ? $trecho['motoristas'] : ids_equipe('t0'));
             }
+            $mapa = $trecho['repasses_mapa'] ?? null;
+            if (is_array($mapa)) {
+                $selarRepasse($item, 't0', $mapa, 0.0);
+            } else {
+                $selarRepasse($item, 't0', null, $repasseParte);
+            }
             return $item;
         };
         if ($current !== null && (string) ($current['tipo'] ?? '') === 'trajetos') {
             $base['tipo'] = 'trajetos';
             $base['conjunto'] = '';
             $base['ordem'] = 1;
+            $mapaLegado = $trechos[0]['repasses_mapa'] ?? repasses_post_chave('t0');
+            $idsLegado = is_array($trechos[0]['motoristas'] ?? null) ? $trechos[0]['motoristas'] : ids_equipe('t0');
+            foreach ($trechos as &$trechoLimpo) {
+                unset($trechoLimpo['repasses_mapa'], $trechoLimpo['motoristas']);
+            }
+            unset($trechoLimpo);
             $base['trajetos'] = $trechos;
             $base['origem'] = $trechos[0]['embarque'];
             $base['destino'] = $trechos[0]['desembarque'];
@@ -1046,6 +1179,14 @@ function montar_reservas(array &$db, ?array $current): array
             $base['hora'] = $trechos[0]['hora'];
             $base['pax'] = $trechos[0]['pax'];
             $base['qtd_horas'] = '';
+            if ($usaEquipe) {
+                aplicar_equipe($db, $base, $idsLegado);
+            }
+            if (is_array($mapaLegado)) {
+                $selarRepasse($base, 't0', $mapaLegado, 0.0);
+            } else {
+                $selarRepasse($base, 't0');
+            }
             return [null, [$base]];
         }
         if ($current !== null) {
@@ -1053,14 +1194,23 @@ function montar_reservas(array &$db, ?array $current): array
         }
         $n = count($trechos);
         $restoValor = $valor;
+        $temMapaTrecho = false;
+        foreach ($trechos as $trechoMapa) {
+            if (is_array($trechoMapa['repasses_mapa'] ?? null)) {
+                $temMapaTrecho = true;
+                break;
+            }
+        }
         $restoRepasse = $repasse;
         $saida = [];
         foreach ($trechos as $i => $trecho) {
             $ultimo = $i === $n - 1;
             $parteValor = $ultimo ? round($restoValor, 2) : round($valor / $n, 2);
-            $parteRepasse = $ultimo ? round($restoRepasse, 2) : round($repasse / $n, 2);
+            $parteRepasse = $temMapaTrecho ? 0.0 : ($ultimo ? round($restoRepasse, 2) : round($repasse / $n, 2));
             $restoValor = round($restoValor - $parteValor, 2);
-            $restoRepasse = round($restoRepasse - $parteRepasse, 2);
+            if (!$temMapaTrecho) {
+                $restoRepasse = round($restoRepasse - $parteRepasse, 2);
+            }
             $saida[] = $montarTrecho($base, $trecho, $i + 1, $parteValor, $parteRepasse);
         }
         return [null, $saida];
@@ -1096,6 +1246,10 @@ function montar_reservas(array &$db, ?array $current): array
         $base['mensagem'] = clip(post('mensagem'), 8000);
         $base['mensagem_volta'] = clip(post('mensagem_volta'), 8000);
         $base['itinerario'] = '';
+        if ($usaEquipe) {
+            aplicar_equipe($db, $base, ids_equipe('ida'));
+        }
+        $selarRepasse($base, 'ida');
         return [null, [$base]];
     }
     if ($tipo !== 'ida_volta' || $jaDupla) {
@@ -1107,15 +1261,16 @@ function montar_reservas(array &$db, ?array $current): array
         if (trim((string) ($base['obs'] ?? '')) !== '') {
             unset($base['obs_de']);
         }
+        $chave = 'ida';
+        if ($current !== null && (string) ($current['tipo'] ?? '') === 'volta') {
+            $chave = 'volta';
+        } elseif ($current !== null && (string) ($current['conjunto'] ?? '') === 'trajetos') {
+            $chave = 't0';
+        }
         if ($usaEquipe) {
-            $chave = 'ida';
-            if ($current !== null && (string) ($current['tipo'] ?? '') === 'volta') {
-                $chave = 'volta';
-            } elseif ($current !== null && (string) ($current['conjunto'] ?? '') === 'trajetos') {
-                $chave = 't0';
-            }
             aplicar_equipe($db, $base, ids_equipe($chave));
         }
+        $selarRepasse($base, $chave);
         return [null, [$base]];
     }
     $voltaDe = clip(post('volta_embarque'), 180) ?: $desembarque;
@@ -1127,7 +1282,6 @@ function montar_reservas(array &$db, ?array $current): array
     $ida['tipo'] = 'ida';
     $ida['conjunto'] = 'ida_volta';
     $ida['valor'] = round($valor / 2, 2);
-    $ida['repasse'] = round($repasse / 2, 2);
     $volta = $base;
     $volta['tipo'] = 'volta';
     $volta['conjunto'] = 'ida_volta';
@@ -1156,7 +1310,24 @@ function montar_reservas(array &$db, ?array $current): array
         aplicar_equipe($db, $volta, ids_equipe('volta'));
     }
     $volta['valor'] = round($valor - $ida['valor'], 2);
-    $volta['repasse'] = round($repasse - $ida['repasse'], 2);
+    $mapaIda = repasses_post_chave('ida');
+    $mapaVolta = repasses_post_chave('volta');
+    if ($preservaRepasse || ($mapaIda === null && $mapaVolta === null)) {
+        $ida['repasse'] = round($repasse / 2, 2);
+        $volta['repasse'] = round($repasse - $ida['repasse'], 2);
+        if ($preservaRepasse) {
+            $principalIda = (int) ($ida['motorista_id'] ?? 0);
+            $principalVolta = (int) ($volta['motorista_id'] ?? 0);
+            $ida['repasses'] = $principalIda > 0 ? [(string) $principalIda => round((float) $ida['repasse'], 2)] : [];
+            $volta['repasses'] = $principalVolta > 0 ? [(string) $principalVolta => round((float) $volta['repasse'], 2)] : [];
+        } else {
+            $selarRepasse($ida, 'ida', null, (float) $ida['repasse']);
+            $selarRepasse($volta, 'volta', null, (float) $volta['repasse']);
+        }
+    } else {
+        $selarRepasse($ida, 'ida', $mapaIda ?? [], 0.0);
+        $selarRepasse($volta, 'volta', $mapaVolta ?? [], 0.0);
+    }
     return [null, [$ida, $volta]];
 }
 
@@ -1387,7 +1558,7 @@ function ops_dispatch(array &$db, string $action): ?array
 
         case 'set_transfer_status':
             $i = index_of($db['transfers'], (int) post('id'));
-            $new = one_of(post('status'), ['pendente', 'reserva', 'andamento', 'concluida', 'cancelada'], '');
+            $new = one_of(post('status'), array_keys(status_reserva_lista()), '');
             if ($i === null || $new === '') {
                 return ['Não foi possível atualizar a viagem.', ''];
             }
@@ -1405,7 +1576,12 @@ function ops_dispatch(array &$db, string $action): ?array
             apply_status_side_effects($db, $db['transfers'][$i], $old, $new);
             aviso_mudanca_status($db, $db['transfers'][$i], $old, $new);
             sync_trip_finance($db, (int) $db['transfers'][$i]['id']);
-            return [null, $new === 'cancelada' ? 'Reserva cancelada. A receita em aberto foi cancelada no financeiro.' : 'Status da viagem atualizado.'];
+            $avisoStatus = match ($new) {
+                'cancelada' => 'Reserva cancelada. A receita em aberto foi cancelada no financeiro.',
+                'noshow' => 'No-show registrado. A receita desta reserva continua igual.',
+                default => 'Status da viagem atualizado.',
+            };
+            return [null, $avisoStatus];
 
         case 'comunicar_reserva':
             return comunicar_reserva($db, (int) post('id'));

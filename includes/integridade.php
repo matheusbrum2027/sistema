@@ -146,7 +146,7 @@ function por_id(array $lista): array
 
 function integridade_violada(array $antes, array $depois): ?string
 {
-    $statusOk = ['pendente', 'reserva', 'andamento', 'concluida', 'cancelada'];
+    $statusOk = array_keys(status_reserva_lista());
     $tAntes = por_id($antes['transfers']);
     $tDepois = por_id($depois['transfers']);
     if (count($tDepois) !== count($depois['transfers'])) {

@@ -44,6 +44,7 @@ view_head($botaoPdf, eh_master() ? 'Filtre o período e baixe o relatório em pa
           'reserva' => 'Reserva',
           'andamento' => 'Em andamento',
           'concluida' => 'Concluída',
+          'noshow' => 'No-show',
           'cancelada' => 'Cancelada',
       ] as $k => $lab): ?>
         <option value="<?= e($k) ?>"<?= $rel['estado'] === $k ? ' selected' : '' ?>><?= e($lab) ?></option>

@@ -206,7 +206,7 @@ function mapa_viagens(array $db, string $filtro = 'hoje', string $status = 'toda
     $pins = [];
     $rotas = [];
     $faltam = [];
-    $porStatus = ['pendente' => 0, 'reserva' => 0, 'andamento' => 0, 'concluida' => 0, 'cancelada' => 0];
+    $porStatus = ['pendente' => 0, 'reserva' => 0, 'andamento' => 0, 'concluida' => 0, 'noshow' => 0, 'cancelada' => 0];
     $porPonto = [];
 
     foreach ($db['transfers'] ?? [] as $t) {

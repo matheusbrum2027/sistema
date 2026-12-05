@@ -74,6 +74,7 @@ function reserva_status_rotulo(string $status): string
         'reserva', 'confirmada' => 'Confirmada',
         'andamento', 'em_andamento' => 'Em andamento',
         'concluida' => 'Concluída',
+        'noshow' => 'No-show',
         'cancelada' => 'Cancelada',
         default => ($status === '' ? '—' : status_label($status)),
     };
@@ -447,27 +448,59 @@ function reserva_ficha(array $db, array $trip, bool $painelMotorista = false): a
         }
     }
 
+    $mapaRep = repasses_da_reserva($trip);
+    $repassePrincipal = (float) ($mapaRep[(int) ($trip['motorista_id'] ?? 0)] ?? 0);
     $valores = [
         'Valor Base' => brl(reserva_valor_base_num($trip)),
         'Desconto' => reserva_desconto_rotulo($trip),
         'Método de Pagamento' => reserva_metodo_rotulo($trip),
         'Valor Total' => brl((float) ($trip['valor'] ?? 0)),
-        'Repasse do principal' => brl((float) ($trip['repasse'] ?? 0)),
+        'Repasse do principal' => brl($repassePrincipal),
         'Faturado' => reserva_faturado_rotulo($trip),
         'Esconder valores (motorista)' => $esconde ? 'Sim' : 'Não',
     ];
-    if ($painelMotorista && $esconde) {
-        $valores = [
-            'Valores' => ['html' => e('Os valores cobrados ao cliente não estão visíveis.')],
-            'Faturado' => reserva_faturado_rotulo($trip),
-            'Esconder valores (motorista)' => 'Sim',
-        ];
+    if (count($mapaRep) > 1 && !$painelMotorista) {
+        $comTotal = [];
+        foreach ($valores as $rotuloValor => $textoValor) {
+            $comTotal[$rotuloValor] = $textoValor;
+            if ($rotuloValor === 'Repasse do principal') {
+                $comTotal['Repasse total'] = brl(round((float) array_sum($mapaRep), 2));
+            }
+        }
+        $valores = $comTotal;
+    }
+    if ($painelMotorista) {
+        $meuRepasse = brl(repasse_do_motorista($trip, (int) ($_SESSION['motorista_id'] ?? 0)));
+        if ($esconde) {
+            $valores = [
+                'Seu repasse' => $meuRepasse,
+                'Valores' => ['html' => e('Os valores cobrados ao cliente não estão visíveis.')],
+                'Faturado' => reserva_faturado_rotulo($trip),
+                'Esconder valores (motorista)' => 'Sim',
+            ];
+        } else {
+            unset($valores['Repasse do principal'], $valores['Repasse total']);
+            $ordenado = [];
+            foreach ($valores as $rotuloValor => $textoValor) {
+                $ordenado[$rotuloValor] = $textoValor;
+                if ($rotuloValor === 'Valor Total') {
+                    $ordenado['Seu repasse'] = $meuRepasse;
+                }
+            }
+            if (!isset($ordenado['Seu repasse'])) {
+                $ordenado['Seu repasse'] = $meuRepasse;
+            }
+            $valores = $ordenado;
+        }
     }
 
     $nomeMotorista = (string) ($trip['quem'] ?? '') === 'parceiro'
         ? 'Parceiro'
         : nome_motorista($db, $trip['motorista_id'] ?? 0);
     $motoristas = ['Motorista' => reserva_traco($nomeMotorista)];
+    if (!$painelMotorista && (string) ($trip['quem'] ?? '') !== 'parceiro') {
+        $motoristas['Repasse'] = brl($repassePrincipal);
+    }
     $extras = is_array($trip['extras'] ?? null) ? array_values($trip['extras']) : [];
     $nExtra = 0;
     foreach ($extras as $extra) {
@@ -476,11 +509,10 @@ function reserva_ficha(array $db, array $trip, bool $painelMotorista = false): a
             continue;
         }
         $nExtra++;
-        $repasseExtra = is_array($extra) && isset($extra['repasse']) && is_numeric($extra['repasse'])
-            ? brl((float) $extra['repasse'])
-            : '—';
         $motoristas['Motorista extra ' . $nExtra] = reserva_traco(nome_motorista($db, $eid));
-        $motoristas['Repasse extra ' . $nExtra] = $repasseExtra;
+        if (!$painelMotorista) {
+            $motoristas['Repasse extra ' . $nExtra] = brl((float) ($mapaRep[$eid] ?? 0));
+        }
     }
 
     $servico = [
