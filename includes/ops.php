@@ -2164,6 +2164,13 @@ function ops_dispatch(array &$db, string $action): ?array
             $db['settings']['whatsapp_ativo'] = post('whatsapp_ativo') === '1';
             return [null, 'Operação salva.'];
 
+        case 'save_ia_voz':
+            if (post('editando') !== '1') {
+                return ['Clique em Editar antes de alterar a IA de voz.', ''];
+            }
+            $db['settings']['ia_voz_ativa'] = post('ia_voz_ativa') === '1';
+            return [null, !empty($db['settings']['ia_voz_ativa']) ? 'IA de voz ligada. O botão aparece no canto inferior direito.' : 'IA de voz desligada. O botão saiu do painel.'];
+
         case 'save_notificacoes':
             if (post('editando') !== '1') {
                 return ['Clique em Editar antes de alterar estes dados.', ''];
@@ -3038,6 +3045,7 @@ function operation_seed(): array
             'antecedencia' => '2',
             'intervalo_motorista' => '120',
             'modo_simples' => false,
+            'ia_voz_ativa' => false,
             'usuario' => 'admin',
             'senha' => 'admin123',
             'verificacao_2fa' => false,

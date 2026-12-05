@@ -1074,6 +1074,9 @@ function ia_voz_audio(array $arquivo): array
         return ['ok' => false, 'erro' => 'Esse formato de áudio não é aceito. Grave pelo botão do painel.'];
     }
     $db = load_db(true, false, 'casca');
+    if (empty($db['settings']['ia_voz_ativa'])) {
+        return ['ok' => false, 'erro' => 'A IA de voz está desligada nas configurações.'];
+    }
     $key = atendimento_openai_key($db);
     if ($key === '') {
         return ['ok' => false, 'erro' => 'A chave OpenAI ainda não está no painel. Sem ela eu não ouço o áudio.'];

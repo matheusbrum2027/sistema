@@ -726,6 +726,7 @@ function normalize_db(array $db): array
         'notif_status' => false,
         'notif_som' => true,
         'notif_vibrar' => true,
+        'ia_voz_ativa' => false,
         'chat_ignorar_grupos' => true,
         'chat_ia_ativa' => true,
         'wa_mostrar_digitando' => true,

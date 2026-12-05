@@ -231,6 +231,7 @@ declare(strict_types=1);
     </form>
   </section>
 </aside>
+<?php if (!empty($db['settings']['ia_voz_ativa'])): ?>
 <button class="ia-voz-fab" type="button" id="ia-voz-abrir" aria-controls="ia-voz-painel" aria-expanded="false" title="IA de transporte executivo">
   <img src="assets/img/ia-executivo.png" alt="" width="72" height="72">
 </button>
@@ -255,6 +256,7 @@ declare(strict_types=1);
   </div>
 </section>
 <script src="assets/js/ia-voz.js?v=2"></script>
+<?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
 <script src="assets/js/push.js?v=10"></script>

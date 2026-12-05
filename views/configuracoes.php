@@ -196,6 +196,24 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
   </form>
 </section>
 
+<section class="card cfg-card">
+  <header class="card-h">
+    <div>
+      <h2>IA de voz</h2>
+      <p class="cfg-lead">O botão no canto inferior direito só aparece com esta opção ligada. Toque em Editar para mudar.</p>
+    </div>
+    <button class="btn btn-sm" type="button" data-cfg-edit>Editar</button>
+  </header>
+  <form method="post" action="index.php" class="form-grid">
+    <?= csrf_fields('save_ia_voz') ?>
+    <input type="hidden" name="editando" value="0">
+    <fieldset class="cfg-lock">
+      <label class="cfg-switch full"><input type="checkbox" name="ia_voz_ativa" value="1"<?= !empty($s['ia_voz_ativa']) ? ' checked' : '' ?>> <span>Ativar IA de voz<small>Mostra o chat de áudio no canto inferior direito. Desligada, o botão some.</small></span></label>
+      <div class="form-actions full"><button class="btn btn-primary" type="submit">Salvar IA de voz</button></div>
+    </fieldset>
+  </form>
+</section>
+
 <?php
 $estado2fa = totp_estado($db);
 $secret2fa = totp_secret_limpo((string) ($s['totp_secret'] ?? ''));
