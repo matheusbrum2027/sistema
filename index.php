@@ -767,6 +767,24 @@ if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !pre
         $de = $iniAnterior->format('Y-m-d');
         $ate = $fimFaixa->format('Y-m-d');
     }
+    if ($current === 'lixo') {
+        $dePedido = (string) ($_GET['de'] ?? '');
+        $atePedido = (string) ($_GET['ate'] ?? '');
+        $deOk = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dePedido) === 1;
+        $ateOk = preg_match('/^\d{4}-\d{2}-\d{2}$/', $atePedido) === 1;
+        if ($deOk && $ateOk && $dePedido > $atePedido) {
+            [$dePedido, $atePedido] = [$atePedido, $dePedido];
+        }
+        if ($deOk && !$ateOk) {
+            $atePedido = $dePedido;
+            $ateOk = true;
+        } elseif ($ateOk && !$deOk) {
+            $dePedido = $atePedido;
+            $deOk = true;
+        }
+        $de = $deOk ? $dePedido : '';
+        $ate = $ateOk ? $atePedido : '';
+    }
     $lista = [];
     if ($current === 'reservas') {
         $ordensLista = ['id', 'cliente', 'contato', 'tipo', 'categoria', 'data', 'motorista', 'valor', 'pgto', 'status'];
@@ -797,6 +815,19 @@ if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !pre
             'p_mot' => max(0, (int) ($_GET['motorista'] ?? 0)),
             'p_fat' => $fatLista,
             'p_q' => mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 80),
+        ];
+    } elseif ($current === 'lixo') {
+        $lista = [
+            'p_de' => $de,
+            'p_ate' => $ate,
+            'p_pag' => max(1, (int) ($_GET['pag'] ?? 1)),
+            'p_por' => 20,
+            'p_ord' => 'id',
+            'p_dir' => 'desc',
+            'p_estado' => 'cancelada',
+            'p_mot' => 0,
+            'p_fat' => '',
+            'p_q' => '',
         ];
     }
     $db = load_db(false, false, $modo, $de, $ate, $idTrip, $lista);
