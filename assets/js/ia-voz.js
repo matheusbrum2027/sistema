@@ -27,6 +27,7 @@
 
   const setAberto = (aberto) => {
     painel.hidden = !aberto;
+    abrir.hidden = aberto;
     abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
     if (aberto) msgs.scrollTop = msgs.scrollHeight;
   };

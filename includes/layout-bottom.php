@@ -254,7 +254,7 @@ declare(strict_types=1);
     <p class="ia-voz-aviso" id="ia-voz-aviso">Toque para gravar. Toque de novo para enviar. Não há campo para digitar.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=1"></script>
+<script src="assets/js/ia-voz.js?v=2"></script>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
 <script src="assets/js/push.js?v=10"></script>
