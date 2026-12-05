@@ -231,6 +231,30 @@ declare(strict_types=1);
     </form>
   </section>
 </aside>
+<button class="ia-voz-fab" type="button" id="ia-voz-abrir" aria-controls="ia-voz-painel" aria-expanded="false" title="IA de transporte executivo">
+  <img src="assets/img/ia-executivo.png" alt="" width="72" height="72">
+</button>
+<section class="ia-voz-painel" id="ia-voz-painel" hidden>
+  <header class="ia-voz-h">
+    <img src="assets/img/ia-executivo.png" alt="" width="42" height="42">
+    <div>
+      <strong>IA de transporte executivo</strong>
+      <small>Só áudio. Não exclui e não edita.</small>
+    </div>
+    <button class="ia-voz-x" type="button" id="ia-voz-fechar" aria-label="Fechar">×</button>
+  </header>
+  <div class="ia-voz-msgs" id="ia-voz-msgs">
+    <p class="ia-voz-bolha ia-voz-ia">Pode consultar uma reserva, listar a agenda ou criar uma reserva nova. Eu não excluo, não cancelo e não altero o que já existe.</p>
+  </div>
+  <div class="ia-voz-rodape">
+    <button class="ia-voz-mic" type="button" id="ia-voz-mic" aria-pressed="false">
+      <span class="ia-voz-mic-anel" aria-hidden="true"></span>
+      <span id="ia-voz-mic-txt">Gravar</span>
+    </button>
+    <p class="ia-voz-aviso" id="ia-voz-aviso">Toque para gravar. Toque de novo para enviar. Não há campo para digitar.</p>
+  </div>
+</section>
+<script src="assets/js/ia-voz.js?v=1"></script>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
 <script src="assets/js/push.js?v=10"></script>

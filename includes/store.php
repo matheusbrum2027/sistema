@@ -730,7 +730,7 @@ function com_db(string $acao, callable $alterar, bool $leve = false): mixed
     }
     $reserva = in_array($acao, [
         'add_transfer', 'update_transfer', 'set_transfer_status', 'delete_transfer',
-        'receber_transfer', 'faturar_transfer', 'comunicar_reserva',
+        'receber_transfer', 'faturar_transfer', 'comunicar_reserva', 'ia_voz_criar',
     ], true);
     for ($tentativa = 0; $tentativa < 4; $tentativa++) {
         $enxuta = false;

@@ -272,6 +272,22 @@ if ((string) ($_GET['p'] ?? '') === 'aviso_apk') {
     exit;
 }
 
+if ((string) ($_GET['p'] ?? '') === 'ia-voz') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: private, no-store');
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        http_response_code(405);
+        echo '{"ok":false,"erro":"Envie o áudio pelo botão do painel."}';
+        exit;
+    }
+    $saida = ia_voz_audio(is_array($_FILES['audio'] ?? null) ? $_FILES['audio'] : []);
+    if (empty($saida['ok']) && (string) ($saida['erro'] ?? '') === 'Entre como administrador.') {
+        http_response_code(401);
+    }
+    echo json_encode($saida, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if ((string) ($_GET['p'] ?? '') === 'analise') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: private, no-store');
