@@ -1756,53 +1756,90 @@ function ia_voz_nome_no_pedido(string $texto): string
     return $nome;
 }
 
-function ia_voz_motorista_relatorio(array $db, string $bruto): ?int
+function ia_voz_nome_parecido(string $a, string $b): bool
 {
+    if ($a === $b) {
+        return true;
+    }
+    $ta = strlen($a);
+    $tb = strlen($b);
+    if ($ta < 4 || $tb < 4 || abs($ta - $tb) > 2) {
+        return false;
+    }
+    $dist = levenshtein($a, $b);
+    return $dist <= 1 || ($ta >= 8 && $tb >= 8 && $dist <= 2);
+}
+
+/** @return array{id:?int,opcoes:list<string>} */
+function ia_voz_escolher_motorista(array $db, string $bruto): array
+{
+    $vazio = ['id' => null, 'opcoes' => []];
     $t = ia_voz_normalizar($bruto);
     if ($t === '') {
-        return null;
+        return $vazio;
     }
     if (preg_match('/^(todos|todas|nenhum|nenhuma|pular|tanto faz|todos os motoristas|sem motorista)$/u', $t) === 1
         || preg_match('/\b(todos os motoristas|qualquer motorista|sem motorista)\b/u', $t) === 1) {
-        return 0;
+        return ['id' => 0, 'opcoes' => []];
     }
-    $melhorId = 0;
-    $melhor = 0;
+    $parar = [
+        'relatorio', 'financeiro', 'financeiros', 'preciso', 'precisa', 'quero', 'gerar', 'gere', 'gera',
+        'mes', 'janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro',
+        'outubro', 'novembro', 'dezembro', 'motorista', 'motoristas', 'transfer', 'reserva', 'reservas',
+        'cliente', 'periodo', 'pendente', 'ativas', 'todos', 'todas', 'nenhum', 'viagem', 'viagens',
+        'baixar', 'abrir', 'painel', 'quero', 'fazer', 'entre', 'desde', 'voce', 'para', 'pelo', 'pela',
+        'cadastro', 'somente', 'apenas', 'desse', 'deste', 'daquele', 'aquele',
+    ];
+    $falados = [];
+    foreach (preg_split('/[^a-z0-9]+/u', $t) ?: [] as $palavra) {
+        if (strlen($palavra) >= 4 && !in_array($palavra, $parar, true)) {
+            $falados[] = $palavra;
+        }
+    }
+    if ($falados === []) {
+        return $vazio;
+    }
+    $candidatos = [];
     foreach ($db['motoristas'] ?? [] as $mot) {
         if (!is_array($mot)) {
             continue;
         }
         $nome = ia_voz_normalizar((string) ($mot['nome'] ?? ''));
-        $partes = preg_split('/\s+/u', $nome) ?: [];
-        $tokens = [];
-        foreach ($partes as $parte) {
-            if (strlen($parte) >= 3 && !in_array($parte, ['dos', 'das', 'de', 'da', 'do'], true)) {
-                $tokens[] = $parte;
-            }
-        }
-        if ($tokens === []) {
+        $id = (int) ($mot['id'] ?? 0);
+        if ($nome === '' || $id <= 0) {
             continue;
         }
         $acertos = 0;
-        foreach ($tokens as $token) {
-            if (preg_match('/\b' . preg_quote($token, '/') . '\b/u', $t) === 1) {
-                $acertos++;
+        foreach (preg_split('/[^a-z0-9]+/u', $nome) ?: [] as $token) {
+            if (strlen($token) < 4 || in_array($token, ['dos', 'das', 'motorista', 'cadastro'], true)) {
+                continue;
+            }
+            foreach ($falados as $palavra) {
+                if (ia_voz_nome_parecido($token, $palavra)) {
+                    $acertos += strlen($token);
+                    break;
+                }
             }
         }
-        if (str_contains($t, $nome)) {
-            $acertos += 5;
-        }
-        $serve = $acertos >= 2 || ($acertos >= 1 && count($tokens) === 1) || ($acertos === count($tokens) && $acertos >= 1);
-        if (!$serve) {
-            continue;
-        }
-        $peso = $acertos * 10 + strlen($nome);
-        if ($peso > $melhor) {
-            $melhor = $peso;
-            $melhorId = (int) ($mot['id'] ?? 0);
+        if ($acertos > 0) {
+            $candidatos[] = ['id' => $id, 'nome' => (string) $mot['nome'], 'peso' => $acertos];
         }
     }
-    return $melhorId > 0 ? $melhorId : null;
+    if ($candidatos === []) {
+        return $vazio;
+    }
+    usort($candidatos, static fn (array $a, array $b): int => $b['peso'] <=> $a['peso']);
+    $melhor = $candidatos[0]['peso'];
+    $empatados = array_values(array_filter($candidatos, static fn (array $c): bool => $c['peso'] === $melhor));
+    if (count($empatados) === 1) {
+        return ['id' => (int) $empatados[0]['id'], 'opcoes' => []];
+    }
+    return ['id' => null, 'opcoes' => array_map(static fn (array $c): string => (string) $c['nome'], $empatados)];
+}
+
+function ia_voz_motorista_relatorio(array $db, string $bruto): ?int
+{
+    return ia_voz_escolher_motorista($db, $bruto)['id'];
 }
 
 /** @return array{resposta:string,url:string} */
@@ -2627,14 +2664,18 @@ function ia_voz_audio(array $arquivo): array
                 $pacote['estado'] = $estadoRel;
             }
         }
-        $motRel = ia_voz_motorista_relatorio($db, $texto);
+        $escolha = ia_voz_escolher_motorista($db, $texto);
         $nomePedido = ia_voz_nome_no_pedido($texto);
-        if ($motRel === null && $nomePedido !== '') {
+        if ($escolha['opcoes'] !== []) {
+            $_SESSION['ia_voz_relatorio'] = $pacote;
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Tem mais de um motorista parecido: ' . implode(', ', $escolha['opcoes']) . '. Diga o nome completo.'];
+        }
+        if ($escolha['id'] === null && $nomePedido !== '') {
             $_SESSION['ia_voz_relatorio'] = $pacote;
             return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não achei "' . $nomePedido . '" na frota. Diga o nome do motorista de novo ou diga todos.'];
         }
-        if ($motRel !== null) {
-            $pacote['mot'] = $motRel;
+        if ($escolha['id'] !== null) {
+            $pacote['mot'] = $escolha['id'];
         }
         if (($pacote['de'] ?? '') !== '' && ($pacote['ate'] ?? '') !== '') {
             $pacote['estado'] = (string) ($pacote['estado'] ?? '');
