@@ -74,13 +74,18 @@
     andar();
   };
 
-  const bolhaLink = (url) => {
-    if (!url) return;
-    const a = document.createElement('a');
-    a.className = 'ia-voz-bolha ia-voz-ia';
-    a.href = url;
-    a.textContent = 'Abrir relatório';
-    msgs.appendChild(a);
+  const bolhaAcoes = (itens) => {
+    if (!itens.length) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'ia-voz-acoes';
+    itens.forEach((item) => {
+      const a = document.createElement('a');
+      a.className = 'ia-voz-acao' + (item.pdf ? ' ia-voz-acao-pdf' : '');
+      a.href = item.url;
+      a.textContent = item.texto;
+      caixa.appendChild(a);
+    });
+    msgs.appendChild(caixa);
     msgs.scrollTop = msgs.scrollHeight;
   };
 
@@ -267,7 +272,11 @@
         return;
       }
       bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
-      if (dados.url) bolhaLink(dados.url);
+      const acoes = [];
+      if (dados.url_pdf) acoes.push({ url: dados.url_pdf, texto: 'Gerar PDF', pdf: true });
+      if (dados.url) acoes.push({ url: dados.url, texto: 'Ver relatório', pdf: false });
+      if (acoes.length) bolhaAcoes(acoes);
+      else if (dados.url) bolhaAcoes([{ url: dados.url, texto: 'Ver relatório' }]);
       if (dados.continua) {
         rodape.hidden = false;
       } else {

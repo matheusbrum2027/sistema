@@ -2719,6 +2719,26 @@ html[data-theme="dark"] .dock-aba:focus-visible .dock-ico .ico { color: #fff; st
   white-space: pre-wrap;
 }
 .ia-voz-ia { align-self: flex-start; background: #232a36; color: #f4f6f8; border-bottom-left-radius: 4px; }
+.ia-voz-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ia-voz-acao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #1d4e89;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.ia-voz-acao-pdf { background: #f26b1a; }
 .ia-voz-eu { align-self: flex-end; background: #f26b1a; color: #fff; border-bottom-right-radius: 4px; }
 .ia-voz-rodape {
   padding: 12px 14px 14px;

@@ -634,6 +634,22 @@ function ia_voz_periodo_na_frase(string $texto): array
     if (count($datas) === 1) {
         return ['de' => $datas[0], 'ate' => ''];
     }
+    $norm = ia_voz_com_numeros(function_exists('ia_voz_normalizar') ? ia_voz_normalizar($texto) : mb_strtolower(trim($texto)));
+    $meses = [
+        'janeiro' => 1, 'fevereiro' => 2, 'marco' => 3, 'abril' => 4,
+        'maio' => 5, 'junho' => 6, 'julho' => 7, 'agosto' => 8,
+        'setembro' => 9, 'outubro' => 10, 'novembro' => 11, 'dezembro' => 12,
+    ];
+    if (preg_match_all('/\b(?:mes\s+de\s+)?([a-z]+)\s+de\s+(\d{4})\b/u', $norm, $ms, PREG_SET_ORDER)) {
+        foreach ($ms as $m) {
+            if (!isset($meses[$m[1]])) {
+                continue;
+            }
+            $inicio = sprintf('%04d-%02d-01', (int) $m[2], $meses[$m[1]]);
+            $fim = (new DateTimeImmutable($inicio))->format('Y-m-t');
+            return ['de' => $inicio, 'ate' => $fim];
+        }
+    }
     return ['de' => '', 'ate' => ''];
 }
 
@@ -1716,24 +1732,77 @@ function ia_voz_estado_relatorio(string $bruto): ?string
     return null;
 }
 
+function ia_voz_relatorio_financeiro(string $texto): bool
+{
+    $t = ia_voz_normalizar($texto);
+    if (str_contains($t, 'financeir')) {
+        return true;
+    }
+    return preg_match('/relatorio\s+(?:de|das|dos)\s+(viage\w*|reserva\w*|corrida\w*|agenda|cliente\w*|veiculo\w*|operac\w*)/u', $t) !== 1;
+}
+
+function ia_voz_nome_no_pedido(string $texto): string
+{
+    $t = ia_voz_normalizar($texto);
+    if (preg_match('/\b(?:motorista|do|da)\s+([a-z]{3,}(?:\s+[a-z]{3,}){0,2})/u', $t, $m) !== 1) {
+        return '';
+    }
+    $nome = trim($m[1]);
+    $primeiro = strtok($nome, ' ') ?: '';
+    $parar = ['mes', 'dia', 'ano', 'relatorio', 'financeiro', 'periodo', 'janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro', 'todos', 'todas'];
+    if (in_array($primeiro, $parar, true)) {
+        return '';
+    }
+    return $nome;
+}
+
 function ia_voz_motorista_relatorio(array $db, string $bruto): ?int
 {
     $t = ia_voz_normalizar($bruto);
-    if ($t === '' || preg_match('/\b(todos|todas|nenhum|pular|tanto faz)\b/u', $t) === 1) {
+    if ($t === '') {
+        return null;
+    }
+    if (preg_match('/^(todos|todas|nenhum|nenhuma|pular|tanto faz|todos os motoristas|sem motorista)$/u', $t) === 1
+        || preg_match('/\b(todos os motoristas|qualquer motorista|sem motorista)\b/u', $t) === 1) {
         return 0;
     }
-    $achou = 0;
+    $melhorId = 0;
+    $melhor = 0;
     foreach ($db['motoristas'] ?? [] as $mot) {
         if (!is_array($mot)) {
             continue;
         }
         $nome = ia_voz_normalizar((string) ($mot['nome'] ?? ''));
-        if ($nome !== '' && (str_contains($t, $nome) || str_contains($nome, $t))) {
-            $achou = (int) ($mot['id'] ?? 0);
-            break;
+        $partes = preg_split('/\s+/u', $nome) ?: [];
+        $tokens = [];
+        foreach ($partes as $parte) {
+            if (strlen($parte) >= 3 && !in_array($parte, ['dos', 'das', 'de', 'da', 'do'], true)) {
+                $tokens[] = $parte;
+            }
+        }
+        if ($tokens === []) {
+            continue;
+        }
+        $acertos = 0;
+        foreach ($tokens as $token) {
+            if (preg_match('/\b' . preg_quote($token, '/') . '\b/u', $t) === 1) {
+                $acertos++;
+            }
+        }
+        if (str_contains($t, $nome)) {
+            $acertos += 5;
+        }
+        $serve = $acertos >= 2 || ($acertos >= 1 && count($tokens) === 1) || ($acertos === count($tokens) && $acertos >= 1);
+        if (!$serve) {
+            continue;
+        }
+        $peso = $acertos * 10 + strlen($nome);
+        if ($peso > $melhor) {
+            $melhor = $peso;
+            $melhorId = (int) ($mot['id'] ?? 0);
         }
     }
-    return $achou > 0 ? $achou : null;
+    return $melhorId > 0 ? $melhorId : null;
 }
 
 /** @return array{resposta:string,url:string} */
@@ -1791,12 +1860,17 @@ function ia_voz_relatorio_falar(array $filtros): array
         . '&mot=' . $mot
         . '&estado=' . rawurlencode($estado)
         . '&q=' . rawurlencode($q);
-    $quem = $mot > 0 ? ' O filtro de motorista foi aplicado.' : ' Com todos os motoristas.';
+    $quem = ' Com todos os motoristas.';
+    if ($mot > 0 && isset($db['motoristas']) && is_array($db['motoristas'])) {
+        $nomeMot = nome_motorista($db, $mot);
+        $quem = $nomeMot !== '—' ? ' Motorista ' . $nomeMot . '.' : ' O filtro de motorista foi aplicado.';
+    }
     return [
-        'resposta' => 'Relatório de ' . br_date($de) . ' até ' . br_date($ate) . '. '
+        'resposta' => 'Relatório financeiro de ' . br_date($de) . ' até ' . br_date($ate) . '. '
             . $n . ' reservas, receita ' . brl($receita) . '.' . $quem
-            . ' Nada foi alterado. O PDF abre no relatório.',
+            . ' Nada foi alterado.',
         'url' => $url,
+        'url_pdf' => $url . '&pdf=1',
     ];
 }
 
@@ -2517,6 +2591,11 @@ function ia_voz_audio(array $arquivo): array
         ];
     }
     if ($modo === 'relatorio') {
+        if (!ia_voz_relatorio_financeiro($texto)) {
+            $avisoTipo = 'Eu só gero o relatório financeiro. Para consultar viagens, abra Transfer e depois Reservas.';
+            ia_voz_lembrar($texto, $avisoTipo);
+            return ['ok' => true, 'aceito' => true, 'continua' => false, 'modo' => 'relatorio', 'resposta' => $avisoTipo];
+        }
         $pacote = $_SESSION['ia_voz_relatorio'] ?? [];
         if (!is_array($pacote) || post('reiniciar') === '1') {
             $pacote = [];
@@ -2548,11 +2627,14 @@ function ia_voz_audio(array $arquivo): array
                 $pacote['estado'] = $estadoRel;
             }
         }
-        if (str_contains($normRel, 'motorista')) {
-            $motRel = ia_voz_motorista_relatorio($db, $texto);
-            if ($motRel !== null) {
-                $pacote['mot'] = $motRel;
-            }
+        $motRel = ia_voz_motorista_relatorio($db, $texto);
+        $nomePedido = ia_voz_nome_no_pedido($texto);
+        if ($motRel === null && $nomePedido !== '') {
+            $_SESSION['ia_voz_relatorio'] = $pacote;
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não achei "' . $nomePedido . '" na frota. Diga o nome do motorista de novo ou diga todos.'];
+        }
+        if ($motRel !== null) {
+            $pacote['mot'] = $motRel;
         }
         if (($pacote['de'] ?? '') !== '' && ($pacote['ate'] ?? '') !== '') {
             $pacote['estado'] = (string) ($pacote['estado'] ?? '');
@@ -2568,6 +2650,7 @@ function ia_voz_audio(array $arquivo): array
                 'modo' => 'relatorio',
                 'resposta' => (string) $falado['resposta'],
                 'url' => (string) $falado['url'],
+                'url_pdf' => (string) ($falado['url_pdf'] ?? ''),
             ];
         }
         $_SESSION['ia_voz_relatorio'] = $pacote;

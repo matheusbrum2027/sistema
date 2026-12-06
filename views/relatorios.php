@@ -94,3 +94,11 @@ view_head($botaoPdf, eh_master() ? 'Filtre o período e baixe o relatório em pa
 <?php if (eh_master()): ?>
 <p class="help" style="margin-top:12px"><?= (int) $tot['lancamentos'] ?> lançamentos neste filtro entram no PDF, junto com o critério da consulta, a soma das reservas e o pro-labore. O arquivo sai sempre em paisagem.</p>
 <?php endif; ?>
+<?php if ((string) ($_GET['pdf'] ?? '') === '1' && eh_master()): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var botao = document.querySelector('[data-baixar-pdf]');
+  if (botao) botao.click();
+});
+</script>
+<?php endif; ?>
