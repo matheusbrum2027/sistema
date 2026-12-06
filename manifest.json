@@ -3,13 +3,13 @@
   "name": "FLN Transfer",
   "short_name": "FLN Transfer",
   "description": "Gestão de frota e reservas",
-  "start_url": "/index.php?p=agenda",
-  "scope": "/",
+  "start_url": "https://www.driverflntransfer.app/index.php?p=agenda",
+  "scope": "https://www.driverflntransfer.app/",
   "display": "standalone",
   "background_color": "#101318",
   "theme_color": "#f26b1a",
   "lang": "pt-BR",
   "icons": [
-    { "src": "assets/brand/logo-fln.jpg", "sizes": "1000x1000", "type": "image/jpeg", "purpose": "any" }
+    { "src": "https://www.driverflntransfer.app/assets/brand/logo-fln.jpg", "sizes": "1000x1000", "type": "image/jpeg", "purpose": "any" }
   ]
 }

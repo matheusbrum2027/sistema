@@ -38,6 +38,7 @@
   let timer = null;
   let inicio = 0;
   let digitando = 0;
+  let micRecusado = false;
 
   const bolha = (texto) => {
     const p = document.createElement('p');
@@ -109,7 +110,7 @@
     rodape.hidden = false;
     if (campoEl) campoEl.textContent = item.pergunta;
     bolha(item.pergunta);
-    comecar();
+    if (!micRecusado) comecar();
   };
 
   const setAberto = (aberto) => {
@@ -218,15 +219,17 @@
   };
 
   const comecar = async () => {
-    if (enviando || gravando) return;
+    if (enviando || gravando || micRecusado) return;
     if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+      micRecusado = true;
       if (aviso) aviso.textContent = 'Este navegador não libera o microfone.';
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (e) {
-      if (aviso) aviso.textContent = 'Permita o microfone para falar com a IA.';
+      micRecusado = true;
+      if (aviso) aviso.textContent = 'Permita o microfone deste site e toque em Gravar.';
       return;
     }
     const preferido = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
@@ -249,8 +252,12 @@
 
   mic.addEventListener('click', () => {
     if (enviando) return;
-    if (gravando) pararEEnviar();
-    else comecar();
+    if (gravando) {
+      pararEEnviar();
+      return;
+    }
+    micRecusado = false;
+    comecar();
   });
 
   btnCriar?.addEventListener('click', () => {

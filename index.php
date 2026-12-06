@@ -52,7 +52,7 @@ header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 $geoPainel = (string) ($_GET['p'] ?? '') === 'rastrear' ? 'geolocation=(self)' : 'geolocation=()';
-header('Permissions-Policy: camera=(), microphone=(), ' . $geoPainel);
+header('Permissions-Policy: camera=(), microphone=(self), ' . $geoPainel);
 header('Cache-Control: private, no-store');
 $httpsPainel = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');

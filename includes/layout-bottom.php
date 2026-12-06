@@ -264,7 +264,7 @@ declare(strict_types=1);
     <p class="ia-voz-aviso" id="ia-voz-aviso">O áudio segue direto. A transcrição não aparece no chat.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=4"></script>
+<script src="assets/js/ia-voz.js?v=5"></script>
 <?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
