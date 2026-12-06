@@ -620,10 +620,8 @@
       salvarArquivo(url, nome);
     } finally {
       if (botao) {
-        window.setTimeout(() => {
-          botao.disabled = false;
-          botao.textContent = rotulo;
-        }, 8000);
+        botao.disabled = false;
+        botao.textContent = rotulo;
       }
     }
   }
@@ -647,28 +645,22 @@
     }
     abrirPreviaPdf(url.href, nome);
   }
-  let pdfTravaAte = 0;
+  const cliquesBotao = new WeakMap();
+  const terceiroClique = (el) => {
+    const agora = Date.now();
+    const feitos = (cliquesBotao.get(el) || []).filter((t) => agora - t < 8000);
+    feitos.push(agora);
+    cliquesBotao.set(el, feitos);
+    return feitos.length >= 3;
+  };
   document.addEventListener('click', (event) => {
     const alvo = event.target instanceof Element ? event.target : event.target.parentElement;
     if (!alvo) return;
-    const pdf = alvo.closest('[data-baixar-pdf], [data-pdf-salvar], [data-print]');
-    if (pdf) {
-      if (Date.now() < pdfTravaAte) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      pdfTravaAte = Date.now() + 8000;
-    }
-    const enviar = alvo.closest('button[type="submit"], input[type="submit"]');
-    if (enviar instanceof HTMLElement) {
-      if (enviar.dataset.trava === '1') {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      enviar.dataset.trava = '1';
-      window.setTimeout(() => { delete enviar.dataset.trava; }, 2500);
+    const repetido = alvo.closest('[data-baixar-pdf], [data-pdf-salvar], [data-print], button[type="submit"], input[type="submit"]');
+    if (repetido instanceof HTMLElement && !repetido.closest('[data-shell-nav], .sidebar') && terceiroClique(repetido)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
     }
     if (alvo.closest('#flutuantes-direita, #mapa-painel, #chat-painel, .leaflet-container')) return;
     const salvarPdf = alvo.closest('[data-pdf-salvar]');

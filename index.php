@@ -555,12 +555,15 @@ if (!pode_ver_financeiro() && in_array($current, paginas_financeiras(), true)) {
     flash('A parte financeira não está liberada para este acesso.', 'err');
     redirect(href('agenda'));
 }
-if ((string) ($_GET['baixar'] ?? '') === 'pdf' && (!fln_ritmo_usuario('pdf', 4, 60, 8) || !fln_ritmo_usuario('pdf_hora', 20, 3600))) {
-    http_response_code(429);
-    header('Content-Type: text/plain; charset=utf-8');
-    header('Retry-After: 8');
-    echo 'Muitos PDFs agora. Espere um pouco e baixe de novo.';
-    exit;
+if ((string) ($_GET['baixar'] ?? '') === 'pdf') {
+    $chavePdf = 'pdf:' . substr(hash('sha256', $current . '|' . (string) ($_GET['id'] ?? '') . '|' . (string) ($_GET['de'] ?? '') . '|' . (string) ($_GET['ate'] ?? '')), 0, 16);
+    if (!fln_ritmo_usuario($chavePdf, 2, 8)) {
+        http_response_code(429);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Retry-After: 3');
+        echo 'Muitos PDFs agora. Espere um pouco e baixe de novo.';
+        exit;
+    }
 }
 if ((string) ($_GET['fragment'] ?? '') === 'reserva' && !fln_ritmo('reserva', 80, 600)) {
     http_response_code(429);
@@ -569,14 +572,15 @@ if ((string) ($_GET['fragment'] ?? '') === 'reserva' && !fln_ritmo('reserva', 80
     echo 'Muitas reservas abertas agora. Espere um instante.';
     exit;
 }
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
-    && !in_array($current, ['entrar', 'chat', 'comunicador', 'aviso'], true)
-    && !fln_ritmo_usuario('gravar', 10, 60, 2)) {
-    http_response_code(429);
-    header('Content-Type: text/plain; charset=utf-8');
-    header('Retry-After: 30');
-    echo 'Muitos envios agora. Espere um instante e tente de novo.';
-    exit;
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !in_array($current, ['entrar', 'chat', 'comunicador', 'aviso'], true)) {
+    $chavePost = 'post:' . substr(hash('sha256', (string) ($_POST['action'] ?? 'post') . '|' . (string) ($_POST['id'] ?? '')), 0, 16);
+    if (!fln_ritmo_usuario($chavePost, 2, 8)) {
+        http_response_code(429);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Retry-After: 3');
+        echo 'Muitos envios agora. Espere um instante e tente de novo.';
+        exit;
+    }
 }
 
 $route = $routes[$current];
