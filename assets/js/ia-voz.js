@@ -27,7 +27,7 @@
     { chave: 'status', pergunta: 'Status inicial: pendente, reserva, andamento, concluída ou no-show' },
   ];
   const filtrosRelatorio = [
-    { chave: 'de', pergunta: 'Data inicial do relatório' },
+    { chave: 'de', pergunta: 'Diga o período inteiro. Exemplo: do dia 6 de agosto de 2026 até o dia 10 de agosto de 2026.' },
     { chave: 'ate', pergunta: 'Data final do relatório' },
     { chave: 'estado', pergunta: 'Situação: ativas, todas, pendente, reserva, andamento, concluída, no-show ou cancelada' },
     { chave: 'motorista', pergunta: 'Motorista. Diga o nome ou todos' },
@@ -35,7 +35,8 @@
   ];
   let passo = 0;
   let campoCriar = 'cliente';
-  let perguntaCriar = 'Nome completo';
+  let perguntaCriar = 'Pode falar a reserva inteira de uma vez, ou só o nome completo.';
+  let campoRel = 'de';
   let tipoViagem = 'ida';
   if (!abrir || !painel || !mic || !msgs || !escolha || !rodape) return;
 
@@ -44,6 +45,9 @@
   let reservaId = 0;
   let gravando = false;
   let enviando = false;
+  let descartar = false;
+  let geracao = 0;
+  let envioCtrl = null;
   let recorder = null;
   let stream = null;
   let pedacos = [];
@@ -123,7 +127,8 @@
     reservaId = 0;
     passo = 0;
     campoCriar = 'cliente';
-    perguntaCriar = 'Nome completo';
+    perguntaCriar = 'Pode falar a reserva inteira de uma vez, ou só o nome completo.';
+    campoRel = 'de';
     tipoViagem = 'ida';
     soltar();
     escolha.hidden = false;
@@ -206,16 +211,19 @@
       corpo.append('campo', campoCriar);
       if (campoCriar === 'cliente') corpo.append('reiniciar', '1');
     } else if (modo === 'relatorio') {
-      const item = filtrosRelatorio[passo];
-      corpo.append('campo', item ? item.chave : '');
-      if (item && item.chave === 'de') corpo.append('reiniciar', '1');
+      corpo.append('campo', campoRel);
+      if (campoRel === 'de') corpo.append('reiniciar', '1');
     }
     if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     if (modo === 'editar') travar('A IA está editando a reserva #' + reservaId + '. O restante não muda.');
     corpo.append('audio', blob, 'pedido.webm');
+    const ctrl = new AbortController();
+    envioCtrl = ctrl;
+    const g = geracao;
     try {
-      const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin' });
+      const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin', signal: ctrl.signal });
       const dados = await resp.json();
+      if (g !== geracao) return;
       caixa.remove();
       if (modo === 'criar' && dados.aceito && dados.continua && dados.pergunta) {
         campoCriar = dados.campo || campoCriar;
@@ -226,9 +234,17 @@
         return;
       }
       if (modo === 'relatorio' && dados.aceito && dados.continua) {
-        passo += 1;
+        if (dados.campo) campoRel = dados.campo;
         enviando = false;
         mic.disabled = false;
+        if (dados.pergunta) {
+          if (campoEl) campoEl.textContent = dados.pergunta;
+          bolha(dados.pergunta);
+          rodape.hidden = false;
+          if (!micRecusado) comecar();
+          return;
+        }
+        passo += 1;
         abrirCampo();
         return;
       }
@@ -257,15 +273,49 @@
         window.setTimeout(mostrarEscolha, 400);
       }
     } catch (e) {
+      if (g !== geracao) return;
       caixa.remove();
       bolha('Não consegui enviar o áudio. Grave de novo.');
       rodape.hidden = false;
     } finally {
+      if (g !== geracao) return;
       enviando = false;
       mic.disabled = false;
-      if (micTxt) micTxt.textContent = 'Gravar';
-      if (aviso) aviso.textContent = 'O áudio segue direto. A transcrição não aparece no chat.';
+      if (!gravando) {
+        if (micTxt) micTxt.textContent = 'Gravar';
+        if (aviso) aviso.textContent = 'O áudio segue direto. A transcrição não aparece no chat.';
+      }
     }
+  };
+
+  const reiniciarConversa = () => {
+    geracao += 1;
+    descartar = true;
+    if (envioCtrl) {
+      envioCtrl.abort();
+      envioCtrl = null;
+    }
+    enviando = false;
+    mic.disabled = false;
+    mic.classList.remove('is-on');
+    mic.setAttribute('aria-pressed', 'false');
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    if (gravando && recorder && recorder.state !== 'inactive') {
+      gravando = false;
+      recorder.stop();
+    } else {
+      gravando = false;
+      descartar = false;
+      pedacos = [];
+      recorder = null;
+      pararFaixa();
+    }
+    msgs.replaceChildren();
+    mostrarEscolha();
+    bolha('Conversa reiniciada. Escolha de novo e grave outra vez.');
   };
 
   const pararEEnviar = () => {
@@ -284,6 +334,11 @@
       pedacos = [];
       recorder = null;
       pararFaixa();
+      if (descartar) {
+        descartar = false;
+        if (micTxt) micTxt.textContent = 'Gravar';
+        return;
+      }
       if (blob.size < 800) {
         bolha('A gravação ficou curta demais. Fale de novo.');
         if (micTxt) micTxt.textContent = 'Gravar';
@@ -297,6 +352,7 @@
 
   const comecar = async () => {
     if (enviando || gravando || micRecusado) return;
+    const g = geracao;
     if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
       micRecusado = true;
       if (aviso) aviso.textContent = 'Este navegador não libera o microfone.';
@@ -307,6 +363,11 @@
     } catch (e) {
       micRecusado = true;
       if (aviso) aviso.textContent = 'Permita o microfone deste site e toque em Gravar.';
+      return;
+    }
+    if (g !== geracao) {
+      stream.getTracks().forEach((trilha) => trilha.stop());
+      stream = null;
       return;
     }
     const preferido = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
@@ -337,12 +398,17 @@
     comecar();
   });
 
+  document.getElementById('ia-voz-cancelar')?.addEventListener('click', () => {
+    reiniciarConversa();
+  });
+
   btnCriar?.addEventListener('click', () => {
     modo = 'criar';
     reservaId = 0;
     passo = 0;
     campoCriar = 'cliente';
-    perguntaCriar = 'Nome completo';
+    perguntaCriar = 'Pode falar a reserva inteira de uma vez, ou só o nome completo.';
+    campoRel = 'de';
     tipoViagem = 'ida';
     if (formNumero) formNumero.hidden = true;
     travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
@@ -361,6 +427,7 @@
     modo = 'relatorio';
     reservaId = 0;
     passo = 0;
+    campoRel = 'de';
     if (formNumero) formNumero.hidden = true;
     abrirCampo();
   });

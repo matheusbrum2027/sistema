@@ -214,9 +214,9 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
       </label>
       <label class="field">Modelo
         <select name="ia_modelo">
-          <?php $modeloIa = (string) ($s['ia_modelo'] ?? 'gpt-4.1-nano'); ?>
-          <option value="gpt-4.1-nano"<?= $modeloIa !== 'gpt-4o-mini' ? ' selected' : '' ?>>Econômico</option>
-          <option value="gpt-4o-mini"<?= $modeloIa === 'gpt-4o-mini' ? ' selected' : '' ?>>Equilíbrio</option>
+          <?php $modeloIa = (string) ($s['ia_modelo'] ?? 'gpt-4o-mini'); ?>
+          <option value="gpt-4o-mini"<?= $modeloIa !== 'gpt-4.1-nano' ? ' selected' : '' ?>>Equilíbrio, entende melhor</option>
+          <option value="gpt-4.1-nano"<?= $modeloIa === 'gpt-4.1-nano' ? ' selected' : '' ?>>Econômico</option>
         </select>
       </label>
       <label class="cfg-switch full"><input type="checkbox" name="ia_voz_ativa" value="1"<?= !empty($s['ia_voz_ativa']) ? ' checked' : '' ?>> <span>Ativar IA de voz<small>Mostra o chat de áudio no canto inferior direito. Desligada, o botão some.</small></span></label>

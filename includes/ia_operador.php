@@ -523,6 +523,78 @@ function ia_operador_campo(array $campos, string $chave): string
     return trim((string) ($campos[$chave] ?? ''));
 }
 
+function ia_voz_datas_na_frase(string $texto): array
+{
+    $norm = function_exists('ia_voz_normalizar') ? ia_voz_normalizar($texto) : mb_strtolower(trim($texto));
+    $meses = [
+        'janeiro' => 1, 'fevereiro' => 2, 'marco' => 3, 'abril' => 4,
+        'maio' => 5, 'junho' => 6, 'julho' => 7, 'agosto' => 8,
+        'setembro' => 9, 'outubro' => 10, 'novembro' => 11, 'dezembro' => 12,
+    ];
+    $achadas = [];
+    $guardar = static function (int $dia, int $mes, int $ano) use (&$achadas): void {
+        if (!checkdate($mes, $dia, $ano)) {
+            return;
+        }
+        $iso = sprintf('%04d-%02d-%02d', $ano, $mes, $dia);
+        if (!in_array($iso, $achadas, true)) {
+            $achadas[] = $iso;
+        }
+    };
+    if (preg_match_all('/\b(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})\b/u', $norm, $ms, PREG_SET_ORDER)) {
+        foreach ($ms as $m) {
+            $guardar((int) $m[1], (int) ($meses[$m[2]] ?? 0), (int) $m[3]);
+        }
+    }
+    if (preg_match_all('/\b(\d{1,2})\s+de\s+([a-z]+)\b/u', $norm, $ms, PREG_SET_ORDER)) {
+        foreach ($ms as $m) {
+            if (!isset($meses[$m[2]])) {
+                continue;
+            }
+            $sufixo = sprintf('-%02d-%02d', $meses[$m[2]], (int) $m[1]);
+            $ja = false;
+            foreach ($achadas as $iso) {
+                if (str_ends_with($iso, $sufixo)) {
+                    $ja = true;
+                    break;
+                }
+            }
+            if (!$ja && function_exists('today')) {
+                $guardar((int) $m[1], (int) $meses[$m[2]], (int) today()->format('Y'));
+            }
+        }
+    }
+    if (preg_match_all('/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/', $texto, $ms, PREG_SET_ORDER)) {
+        foreach ($ms as $m) {
+            $guardar((int) $m[1], (int) $m[2], (int) $m[3]);
+        }
+    }
+    if (preg_match_all('/\b(\d{4})-(\d{2})-(\d{2})\b/', $texto, $ms, PREG_SET_ORDER)) {
+        foreach ($ms as $m) {
+            $guardar((int) $m[3], (int) $m[2], (int) $m[1]);
+        }
+    }
+    return $achadas;
+}
+
+/** @return array{de:string,ate:string} */
+function ia_voz_periodo_na_frase(string $texto): array
+{
+    $datas = ia_voz_datas_na_frase($texto);
+    if (count($datas) >= 2) {
+        $de = $datas[0];
+        $ate = $datas[1];
+        if ($ate < $de) {
+            [$de, $ate] = [$ate, $de];
+        }
+        return ['de' => $de, 'ate' => $ate];
+    }
+    if (count($datas) === 1) {
+        return ['de' => $datas[0], 'ate' => ''];
+    }
+    return ['de' => '', 'ate' => ''];
+}
+
 function ia_operador_data(string $bruto): string
 {
     $bruto = trim($bruto);
@@ -535,7 +607,8 @@ function ia_operador_data(string $bruto): string
         }
         return $m[3] . '-' . $m[2] . '-' . $m[1];
     }
-    return '';
+    $datas = ia_voz_datas_na_frase($bruto);
+    return count($datas) === 1 ? $datas[0] : '';
 }
 
 function ia_operador_hora(string $bruto): string
@@ -1089,18 +1162,16 @@ function ia_voz_proibido(string $texto): bool
     return false;
 }
 
-function ia_voz_transcrever(string $key, string $path, string $mime): array
+function ia_voz_transcrever_modelo(string $key, string $path, string $mime, string $modelo): array
 {
-    if ($key === '' || !function_exists('curl_init') || !is_file($path)) {
-        return [false, ''];
-    }
     $ch = curl_init('https://api.openai.com/v1/audio/transcriptions');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key],
         CURLOPT_POSTFIELDS => [
-            'model' => 'gpt-4o-mini-transcribe',
+            'model' => $modelo,
             'language' => 'pt',
+            'prompt' => 'Transfer executivo. Datas faladas, como 6 de agosto de 2026 até 10 de agosto de 2026. Reserva, embarque, desembarque, relatório.',
             'file' => new CURLFile($path, $mime, 'pedido.webm'),
         ],
         CURLOPT_RETURNTRANSFER => true,
@@ -1121,7 +1192,21 @@ function ia_voz_transcrever(string $key, string $path, string $mime): array
     if ($texto === '') {
         return [false, ''];
     }
-    return [true, mb_substr($texto, 0, 800)];
+    return [true, mb_substr($texto, 0, 1200)];
+}
+
+function ia_voz_transcrever(string $key, string $path, string $mime): array
+{
+    if ($key === '' || !function_exists('curl_init') || !is_file($path)) {
+        return [false, ''];
+    }
+    foreach (['gpt-4o-mini-transcribe', 'whisper-1'] as $modelo) {
+        [$ok, $texto] = ia_voz_transcrever_modelo($key, $path, $mime, $modelo);
+        if ($ok && $texto !== '') {
+            return [true, $texto];
+        }
+    }
+    return [false, ''];
 }
 
 function ia_voz_decidir(array $db, string $pedido, array $contexto): array
@@ -1732,10 +1817,15 @@ function ia_voz_fila_formulario(array $rascunho): array
 /** @return array{0:string,1:string}|null */
 function ia_voz_proxima_pergunta(array $rascunho): ?array
 {
+    $direta = ($rascunho['_direta'] ?? '') === '1';
     foreach (ia_voz_fila_formulario($rascunho) as $item) {
-        if (!array_key_exists($item[0], $rascunho)) {
-            return [$item[0], $item[1]];
+        if (array_key_exists($item[0], $rascunho)) {
+            continue;
         }
+        if ($direta && !$item[2]) {
+            continue;
+        }
+        return [$item[0], $item[1]];
     }
     return null;
 }
@@ -2039,10 +2129,181 @@ function ia_voz_criar_formulario(array $rascunho): string
     return is_string($resultado) && $resultado !== '' ? $resultado : $mensagem;
 }
 
+function ia_voz_frase_rica(string $texto): bool
+{
+    $sinais = 0;
+    if (ia_voz_datas_na_frase($texto) !== []) {
+        $sinais++;
+    }
+    if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $texto) === 1) {
+        $sinais++;
+    }
+    if (preg_match('/(?:\d[\s.\-]?){10,13}/', $texto) === 1) {
+        $sinais++;
+    }
+    if (preg_match('/\breais\b|\br\$\b|\bvalor\b/iu', $texto) === 1) {
+        $sinais++;
+    }
+    $palavras = preg_split('/\s+/u', trim($texto)) ?: [];
+    return $sinais >= 2 || count($palavras) >= 12;
+}
+
+function ia_voz_colocar(array &$rascunho, string $chave, string $valor): void
+{
+    if ($valor === '' || array_key_exists($chave, $rascunho)) {
+        return;
+    }
+    $rascunho[$chave] = $valor;
+}
+
+function ia_voz_absorver_frase(array &$rascunho, string $texto, array $db): void
+{
+    $norm = ia_voz_normalizar($texto);
+    $tipo = ia_voz_valor_campo('tipo', $texto);
+    if (str_contains($norm, 'trajeto') || str_contains($norm, 'dois ou mais')) {
+        $tipo = 'trajetos';
+    }
+    if (in_array($tipo, ['ida', 'volta', 'ida_volta', 'hora', 'trajetos'], true)) {
+        ia_voz_colocar($rascunho, 'tipo', $tipo);
+    }
+    $tipoAtual = (string) ($rascunho['tipo'] ?? $tipo);
+    $datas = ia_voz_datas_na_frase($texto);
+    if ($tipoAtual === 'hora') {
+        if (isset($datas[0])) {
+            ia_voz_colocar($rascunho, 'data_hora', $datas[0]);
+        }
+    } elseif ($tipoAtual === 'ida_volta') {
+        if (isset($datas[0])) {
+            ia_voz_colocar($rascunho, 'data', $datas[0]);
+        }
+        if (isset($datas[1])) {
+            ia_voz_colocar($rascunho, 'data_volta', $datas[1]);
+        }
+    } elseif (isset($datas[0])) {
+        ia_voz_colocar($rascunho, 'data', $datas[0]);
+    }
+    if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $texto, $m) === 1) {
+        ia_voz_colocar($rascunho, 'email', mb_strtolower($m[0]));
+    }
+    if (preg_match('/\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\b/', $texto, $m) === 1) {
+        ia_voz_colocar($rascunho, 'documento', $m[1]);
+    }
+    if (preg_match('/(\d{1,6}(?:[.,]\d{1,2})?)\s*reais/u', $norm, $m) === 1 || preg_match('/r\$\s*(\d{1,6}(?:[.,]\d{1,2})?)/iu', $texto, $m) === 1) {
+        $num = ia_operador_valor($m[1]);
+        if ($num !== null && $num > 0) {
+            ia_voz_colocar($rascunho, 'valor', number_format($num, 2, ',', ''));
+        }
+    }
+    if (preg_match('/\b(\d{1,2})\s+passageir/u', $norm, $m) === 1) {
+        $n = (int) $m[1];
+        if ($n >= 1 && $n <= 40) {
+            ia_voz_colocar($rascunho, $tipoAtual === 'hora' ? 'pax_hora' : 'pax', (string) $n);
+        }
+    }
+    if (preg_match('/\b(\d{1,2})\s*h(?:oras?)?(?:\s*(\d{2}))?\b/u', $norm, $m) === 1) {
+        $hora = sprintf('%02d:%02d', (int) $m[1], (int) ($m[2] ?? 0));
+        if (ia_operador_hora($hora) !== '') {
+            $chaveHora = $tipoAtual === 'hora' ? 'hora_servico' : 'hora';
+            ia_voz_colocar($rascunho, $chaveHora, $hora);
+        }
+    }
+    if (preg_match('/(?:cliente|passageiro|nome)\s+(?:e\s+|eh\s+|é\s+)?([a-zà-ú]+(?:\s+[a-zà-ú]+){0,4})/iu', $texto, $m) === 1) {
+        ia_voz_colocar($rascunho, 'cliente', clip($m[1], 80));
+    }
+    if (preg_match('/(?:embarque|origem|saindo)\s+(?:de\s+|do\s+|da\s+|em\s+|no\s+|na\s+)?([^,.]{3,80})/iu', $texto, $m) === 1) {
+        $local = trim($m[1]);
+        ia_voz_colocar($rascunho, $tipoAtual === 'hora' ? 'inicio' : 'origem', clip($local, 180));
+    }
+    if (preg_match('/(?:desembarque|destino|para o|para a)\s+([^,.]{3,80})/iu', $texto, $m) === 1) {
+        $local = trim($m[1]);
+        if (!preg_match('/^dia\b/iu', $local)) {
+            ia_voz_colocar($rascunho, $tipoAtual === 'hora' ? 'encerramento' : 'destino', clip($local, 180));
+        }
+    }
+    $cat = ia_voz_categoria($texto);
+    if ($cat !== '') {
+        ia_voz_colocar($rascunho, 'categoria', $cat);
+    }
+    $modelo = ia_voz_extrair_reserva($db, $texto);
+    foreach ($modelo as $chave => $valor) {
+        if (!is_string($chave) || is_array($valor)) {
+            continue;
+        }
+        $limpo = trim((string) $valor);
+        if ($limpo === '') {
+            continue;
+        }
+        if (in_array($chave, ['data', 'data_hora', 'data_volta', 'leg_data'], true)) {
+            $iso = ia_operador_data($limpo);
+            if ($iso === '') {
+                continue;
+            }
+            $limpo = $iso;
+        }
+        if ($chave === 'valor') {
+            $num = ia_operador_valor($limpo);
+            if ($num === null || $num <= 0) {
+                continue;
+            }
+            $limpo = number_format($num, 2, ',', '');
+        }
+        ia_voz_colocar($rascunho, $chave, clip($limpo, 8000));
+    }
+}
+
+function ia_voz_extrair_reserva(array $db, string $texto): array
+{
+    $key = atendimento_openai_key($db);
+    if ($key === '' || !function_exists('curl_init')) {
+        return [];
+    }
+    $sistema = "Extraia somente os dados de reserva ditos nesta frase, em JSON.\n"
+        . "Chaves permitidas, e só se a pessoa disse: cliente, documento, email, telefone, tipo, categoria, origem, destino, data, hora, pax, valor, cupom, mensagem, obs, inicio, encerramento, data_hora, hora_servico, qtd_horas, volta_embarque, volta_desembarque, data_volta, hora_volta.\n"
+        . "tipo é ida, ida_volta, trajetos ou hora.\n"
+        . "data, data_hora e data_volta em YYYY-MM-DD. 6 de agosto de 2026 é 2026-08-06.\n"
+        . "hora em HH:MM. valor é número, sem texto.\n"
+        . "Não invente. Se a frase não trouxer um campo, omita a chave. Não fale de outro assunto.";
+    $payload = [
+        'model' => ia_voz_modelo($db),
+        'temperature' => 0,
+        'response_format' => ['type' => 'json_object'],
+        'messages' => [
+            ['role' => 'system', 'content' => $sistema],
+            ['role' => 'user', 'content' => mb_substr($texto, 0, 1200)],
+        ],
+        'max_tokens' => 500,
+    ];
+    $ch = curl_init('https://api.openai.com/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    if (function_exists('curl_ca_nativo')) {
+        curl_ca_nativo($ch);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code < 200 || $code >= 300) {
+        return [];
+    }
+    $json = json_decode((string) $raw, true);
+    $txt = trim((string) ($json['choices'][0]['message']['content'] ?? ''));
+    $decisao = json_decode($txt, true);
+    return is_array($decisao) ? $decisao : [];
+}
+
 function ia_voz_modelo(array $db): string
 {
-    $modelo = (string) ($db['settings']['ia_modelo'] ?? 'gpt-4.1-nano');
-    return in_array($modelo, ['gpt-4.1-nano', 'gpt-4o-mini'], true) ? $modelo : 'gpt-4.1-nano';
+    $modelo = (string) ($db['settings']['ia_modelo'] ?? 'gpt-4o-mini');
+    return in_array($modelo, ['gpt-4.1-nano', 'gpt-4o-mini'], true) ? $modelo : 'gpt-4o-mini';
 }
 
 function ia_voz_audio(array $arquivo): array
@@ -2122,6 +2383,20 @@ function ia_voz_audio(array $arquivo): array
             return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Não encontrei a reserva #' . $id . '. Nada foi alterado e nada foi excluído.'];
         }
         [$okEd, $campoEd, $valorEd] = ia_voz_extrair_edicao($db, $texto);
+        $datasEd = ia_voz_datas_na_frase($texto);
+        $normEd = ia_voz_normalizar($texto);
+        if ((!$okEd || $campoEd === '' || $valorEd === '') && count($datasEd) === 1 && (str_contains($normEd, 'data') || str_contains($normEd, 'dia'))) {
+            $okEd = true;
+            $campoEd = 'data';
+            $valorEd = $datasEd[0];
+        }
+        if ($okEd && $campoEd === 'data') {
+            $isoEd = ia_operador_data($valorEd);
+            if ($isoEd === '' && count($datasEd) === 1) {
+                $isoEd = $datasEd[0];
+            }
+            $valorEd = $isoEd;
+        }
         if (!$okEd || $campoEd === '' || $valorEd === '') {
             return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Não fechei o que deve mudar. Diga o campo e o novo valor. Nada foi alterado.'];
         }
@@ -2143,54 +2418,69 @@ function ia_voz_audio(array $arquivo): array
         ];
     }
     if ($modo === 'relatorio') {
-        $campoRel = (string) post('campo');
-        $permitidosRel = ['de', 'ate', 'estado', 'motorista', 'q'];
-        if (!in_array($campoRel, $permitidosRel, true)) {
-            return ['ok' => false, 'erro' => 'Grave o filtro pedido.', 'continua' => true, 'modo' => 'relatorio'];
-        }
         $pacote = $_SESSION['ia_voz_relatorio'] ?? [];
-        if (!is_array($pacote) || ($campoRel === 'de' && post('reiniciar') === '1')) {
+        if (!is_array($pacote) || post('reiniciar') === '1') {
             $pacote = [];
         }
-        if ($campoRel === 'de' || $campoRel === 'ate') {
-            [$okData, $dataRel] = ia_voz_ler_um($db, $texto, 'data');
-            if (!$okData || $dataRel === '') {
-                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não fechei a data. Diga o dia de novo.'];
+        $periodo = ia_voz_periodo_na_frase($texto);
+        if ($periodo['de'] !== '' && $periodo['ate'] !== '') {
+            $pacote['de'] = $periodo['de'];
+            $pacote['ate'] = $periodo['ate'];
+        } elseif ($periodo['de'] !== '') {
+            if (($pacote['de'] ?? '') === '') {
+                $pacote['de'] = $periodo['de'];
+            } elseif (($pacote['ate'] ?? '') === '') {
+                $pacote['ate'] = $periodo['de'];
             }
-            $pacote[$campoRel] = $dataRel;
-            $_SESSION['ia_voz_relatorio'] = $pacote;
-            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
+        } else {
+            $campoRel = (string) post('campo');
+            if ($campoRel === 'de' || $campoRel === 'ate') {
+                [$okData, $dataRel] = ia_voz_ler_um($db, $texto, 'data');
+                if ($okData && $dataRel !== '') {
+                    $pacote[$campoRel] = $dataRel;
+                }
+            }
         }
-        if ($campoRel === 'estado') {
+        $normRel = ia_voz_normalizar($texto);
+        if (preg_match('/\b(pendente|reserva|andamento|conclu|no-?show|noshow|cancel|todas|ativas)\b/u', $normRel) === 1) {
             $estadoRel = ia_voz_estado_relatorio($texto);
-            if ($estadoRel === null) {
-                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Diga ativas, todas, pendente, reserva, andamento, concluída, no-show ou cancelada.'];
+            if ($estadoRel !== null) {
+                $pacote['estado'] = $estadoRel;
             }
-            $pacote['estado'] = $estadoRel;
-            $_SESSION['ia_voz_relatorio'] = $pacote;
-            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
         }
-        if ($campoRel === 'motorista') {
+        if (str_contains($normRel, 'motorista')) {
             $motRel = ia_voz_motorista_relatorio($db, $texto);
-            if ($motRel === null) {
-                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não achei esse motorista. Diga o nome de novo ou diga todos.'];
+            if ($motRel !== null) {
+                $pacote['mot'] = $motRel;
             }
-            $pacote['mot'] = $motRel;
-            $_SESSION['ia_voz_relatorio'] = $pacote;
-            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
         }
-        $qRel = ia_voz_normalizar($texto);
-        $pacote['q'] = ($qRel === '' || preg_match('/\b(todos|todas|nenhum|pular|tanto faz)\b/u', $qRel) === 1) ? '' : trim($texto);
-        $_SESSION['ia_voz_relatorio'] = [];
-        $falado = ia_voz_relatorio_falar($pacote);
-        ia_voz_lembrar($texto, (string) $falado['resposta']);
+        if (($pacote['de'] ?? '') !== '' && ($pacote['ate'] ?? '') !== '') {
+            $pacote['estado'] = (string) ($pacote['estado'] ?? '');
+            $pacote['mot'] = (int) ($pacote['mot'] ?? 0);
+            $pacote['q'] = (string) ($pacote['q'] ?? '');
+            $_SESSION['ia_voz_relatorio'] = [];
+            $falado = ia_voz_relatorio_falar($pacote);
+            ia_voz_lembrar($texto, (string) $falado['resposta']);
+            return [
+                'ok' => true,
+                'aceito' => true,
+                'continua' => false,
+                'modo' => 'relatorio',
+                'resposta' => (string) $falado['resposta'],
+                'url' => (string) $falado['url'],
+            ];
+        }
+        $_SESSION['ia_voz_relatorio'] = $pacote;
+        if (($pacote['de'] ?? '') === '') {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'campo' => 'de', 'resposta' => 'Não fechei o período. Fale assim: do dia 6 de agosto de 2026 até o dia 10 de agosto de 2026.'];
+        }
         return [
             'ok' => true,
             'aceito' => true,
-            'continua' => false,
+            'continua' => true,
             'modo' => 'relatorio',
-            'resposta' => (string) $falado['resposta'],
-            'url' => (string) $falado['url'],
+            'campo' => 'ate',
+            'pergunta' => 'Entendi ' . br_date((string) $pacote['de']) . ' como início. Diga a data final, por exemplo 10 de agosto de 2026.',
         ];
     }
     $campo = (string) post('campo');
@@ -2198,13 +2488,18 @@ function ia_voz_audio(array $arquivo): array
         $_SESSION['ia_voz_rascunho'] = [];
     }
     $rascunho = ia_voz_rascunho();
-    $esperada = ia_voz_proxima_pergunta($rascunho);
-    if ($esperada === null || $esperada[0] !== $campo) {
-        $campo = $esperada[0] ?? 'cliente';
-    }
-    [$okCampo, $erroCampo] = ia_voz_guardar_campo($rascunho, $campo, $texto, $db);
-    if (!$okCampo) {
-        return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'criar', 'resposta' => $erroCampo];
+    if (ia_voz_frase_rica($texto)) {
+        $rascunho['_direta'] = '1';
+        ia_voz_absorver_frase($rascunho, $texto, $db);
+    } else {
+        $esperada = ia_voz_proxima_pergunta($rascunho);
+        if ($esperada === null || $esperada[0] !== $campo) {
+            $campo = $esperada[0] ?? 'cliente';
+        }
+        [$okCampo, $erroCampo] = ia_voz_guardar_campo($rascunho, $campo, $texto, $db);
+        if (!$okCampo) {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'criar', 'resposta' => $erroCampo];
+        }
     }
     $_SESSION['ia_voz_rascunho'] = $rascunho;
     $proxima = ia_voz_proxima_pergunta($rascunho);
