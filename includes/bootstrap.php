@@ -904,6 +904,42 @@ function fln_ritmo(string $acao, int $limite, int $janela): bool
     return $ok;
 }
 
+/** Limite na sessão de quem está logado. Vale entre servidores; o arquivo temporário não. */
+function fln_ritmo_usuario(string $acao, int $limite, int $janela, int $intervalo = 0): bool
+{
+    $limite = max(1, $limite);
+    $janela = max(1, $janela);
+    $intervalo = max(0, $intervalo);
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return false;
+    }
+    $agora = time();
+    $tudo = $_SESSION['fln_ritmo'] ?? [];
+    if (!is_array($tudo)) {
+        $tudo = [];
+    }
+    $lista = $tudo[$acao] ?? [];
+    if (!is_array($lista)) {
+        $lista = [];
+    }
+    $lista = array_values(array_filter($lista, static fn (mixed $t): bool => is_int($t) && $t > $agora - $janela));
+    $ultimo = 0;
+    foreach ($lista as $t) {
+        if ($t > $ultimo) {
+            $ultimo = $t;
+        }
+    }
+    if (($intervalo > 0 && $ultimo > 0 && ($agora - $ultimo) < $intervalo) || count($lista) >= $limite) {
+        $tudo[$acao] = array_slice($lista, -20);
+        $_SESSION['fln_ritmo'] = $tudo;
+        return false;
+    }
+    $lista[] = $agora;
+    $tudo[$acao] = array_slice($lista, -20);
+    $_SESSION['fln_ritmo'] = $tudo;
+    return true;
+}
+
 function load_db(bool $fresh = false, bool $completo = false, string $modo = '', string $de = '', string $ate = '', int $idTrip = 0, array $lista = []): array
 {
     if (!$fresh && $modo === '' && empty($GLOBALS['fln_menu']) && ($cache = db_request_cache()) !== null && (!$completo || db_cache_completo())) {

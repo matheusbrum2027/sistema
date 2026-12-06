@@ -555,10 +555,10 @@ if (!pode_ver_financeiro() && in_array($current, paginas_financeiras(), true)) {
     flash('A parte financeira não está liberada para este acesso.', 'err');
     redirect(href('agenda'));
 }
-if ((string) ($_GET['baixar'] ?? '') === 'pdf' && !fln_ritmo('pdf', 40, 3600)) {
+if ((string) ($_GET['baixar'] ?? '') === 'pdf' && (!fln_ritmo_usuario('pdf', 4, 60, 8) || !fln_ritmo_usuario('pdf_hora', 20, 3600))) {
     http_response_code(429);
     header('Content-Type: text/plain; charset=utf-8');
-    header('Retry-After: 60');
+    header('Retry-After: 8');
     echo 'Muitos PDFs agora. Espere um pouco e baixe de novo.';
     exit;
 }
@@ -571,7 +571,7 @@ if ((string) ($_GET['fragment'] ?? '') === 'reserva' && !fln_ritmo('reserva', 80
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
     && !in_array($current, ['entrar', 'chat', 'comunicador', 'aviso'], true)
-    && !fln_ritmo('gravar', 40, 600)) {
+    && !fln_ritmo_usuario('gravar', 10, 60, 2)) {
     http_response_code(429);
     header('Content-Type: text/plain; charset=utf-8');
     header('Retry-After: 30');

@@ -620,8 +620,10 @@
       salvarArquivo(url, nome);
     } finally {
       if (botao) {
-        botao.disabled = false;
-        botao.textContent = rotulo;
+        window.setTimeout(() => {
+          botao.disabled = false;
+          botao.textContent = rotulo;
+        }, 8000);
       }
     }
   }
@@ -645,9 +647,29 @@
     }
     abrirPreviaPdf(url.href, nome);
   }
+  let pdfTravaAte = 0;
   document.addEventListener('click', (event) => {
     const alvo = event.target instanceof Element ? event.target : event.target.parentElement;
     if (!alvo) return;
+    const pdf = alvo.closest('[data-baixar-pdf], [data-pdf-salvar], [data-print]');
+    if (pdf) {
+      if (Date.now() < pdfTravaAte) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      pdfTravaAte = Date.now() + 8000;
+    }
+    const enviar = alvo.closest('button[type="submit"], input[type="submit"]');
+    if (enviar instanceof HTMLElement) {
+      if (enviar.dataset.trava === '1') {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      enviar.dataset.trava = '1';
+      window.setTimeout(() => { delete enviar.dataset.trava; }, 2500);
+    }
     if (alvo.closest('#flutuantes-direita, #mapa-painel, #chat-painel, .leaflet-container')) return;
     const salvarPdf = alvo.closest('[data-pdf-salvar]');
     if (salvarPdf) {
