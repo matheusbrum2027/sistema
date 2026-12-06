@@ -962,7 +962,7 @@ function chat_config(array $settings): array
         'permissoes' => function_exists('ia_operador_permissoes')
             ? ia_operador_permissoes(['settings' => $settings])
             : [],
-        'openai_mascara' => chat_openai_mascara($key),
+        'openai_mascara' => function_exists('eh_master') && eh_master() ? chat_openai_mascara($key) : ($key !== '' ? '••••' : ''),
         'openai_tem' => $key !== '',
         'pronto' => uazapi_settings_ready($settings),
         'comunicador' => href('comunicador'),
@@ -1051,7 +1051,10 @@ function chat_salvar_config(array $entrada): array
     $avaliacaoAuto = !empty($entrada['avaliacao_auto']);
     $iaPerm = array_key_exists('ia_perm', $entrada) ? (string) $entrada['ia_perm'] : null;
     $openaiNova = trim((string) ($entrada['openai_key'] ?? ''));
-    if ($openaiNova !== '' && !preg_match('/^sk-[A-Za-z0-9_\-]{16,}$/', $openaiNova)) {
+    if ($openaiNova !== '' && (!function_exists('eh_master') || !eh_master())) {
+        return ['ok' => false, 'erro' => 'Só o admin master troca a chave da OpenAI, em Configurações → IA de voz.'];
+    }
+    if ($openaiNova !== '' && (!preg_match('/^sk-[A-Za-z0-9_\-]{16,}$/', $openaiNova) || strlen($openaiNova) > 512)) {
         return ['ok' => false, 'erro' => 'A chave OpenAI parece inválida. Ela costuma começar com sk-.'];
     }
 

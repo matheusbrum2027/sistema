@@ -172,11 +172,13 @@ declare(strict_types=1);
             <small>Com a chave OpenAI, responde só com a ficha da reserva que o Comunicar enviou. A ficha vira “corrida já concluída” quando o status muda para concluída.</small>
           </span>
         </label>
+        <?php if (eh_master()): ?>
         <label class="chat-field">
           Chave OpenAI
-          <input type="password" name="openai_key" id="cfg-openai" maxlength="512" autocomplete="off" placeholder="sk-… (deixe em branco para manter)">
-          <small id="cfg-openai-hint">Obrigatória para a IA responder após o Comunicar. Também aceita OPENAI_API_KEY no servidor. Sem chave, só os botões do card funcionam.</small>
+          <input type="password" name="openai_key" id="cfg-openai" maxlength="512" autocomplete="new-password" placeholder="sk-… (deixe em branco para manter)">
+          <small id="cfg-openai-hint">A mesma chave de Configurações → IA de voz. Em branco, a chave atual permanece.</small>
         </label>
+        <?php endif; ?>
         <label class="chat-field">
           Palavra para pausar a IA
           <input type="text" name="ia_parar" id="cfg-ia-parar" maxlength="40" value="parar">

@@ -91,6 +91,7 @@ function acao_somente_master(string $acao): bool
 {
     return in_array($acao, [
         'save_settings',
+        'save_ia_voz',
         'funcionario_salvar',
         'funcionario_apagar',
         'reset_demo',

@@ -208,10 +208,11 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
     <?= csrf_fields('save_ia_voz') ?>
     <input type="hidden" name="editando" value="0">
     <fieldset class="cfg-lock">
-      <p class="hint full">A IA do canto só entende reserva e relatório financeiro. Ela não exclui nada e não fala de outro assunto. A chave fica oculta. Toque em Editar para mudar.</p>
+      <p class="hint full">A chave da OpenAI é colocada aqui pelo admin master. O campo nasce vazio e a chave não volta para a tela. Toque em Editar, cole a chave e salve. Em branco, a chave atual permanece.</p>
       <label class="field full">Chave da OpenAI
-        <input type="password" name="openai_key" maxlength="256" autocomplete="off" placeholder="<?= trim((string) ($s['chat_openai_key'] ?? '')) !== '' ? 'Cadastrada e oculta. Preencha só para trocar.' : 'sk-…' ?>">
+        <input type="password" name="openai_key" maxlength="512" autocomplete="new-password" value="" placeholder="<?= trim((string) ($s['chat_openai_key'] ?? '')) !== '' ? 'Cadastrada e oculta. Preencha só para trocar.' : 'sk-…' ?>">
       </label>
+      <p class="hint full"><?= trim((string) ($s['chat_openai_key'] ?? '')) !== '' ? 'Chave cadastrada. A IA de voz e o atendimento usam esta chave.' : 'Nenhuma chave neste painel. Cole a chave para a IA ouvir o áudio.' ?></p>
       <label class="field">Modelo
         <select name="ia_modelo">
           <?php $modeloIa = (string) ($s['ia_modelo'] ?? 'gpt-4o-mini'); ?>

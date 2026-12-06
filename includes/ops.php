@@ -2253,12 +2253,16 @@ function ops_dispatch(array &$db, string $action): ?array
             $db['settings']['ia_modelo'] = $modelo;
             $chaveNova = trim(post('openai_key'));
             if ($chaveNova !== '') {
-                if (!preg_match('/^sk-[A-Za-z0-9_\-]{16,}$/', $chaveNova)) {
+                if (!preg_match('/^sk-[A-Za-z0-9_\-]{16,}$/', $chaveNova) || strlen($chaveNova) > 512) {
                     return ['A chave da OpenAI não foi reconhecida. Ela não foi trocada.', ''];
                 }
                 $db['settings']['chat_openai_key'] = $chaveNova;
             }
-            return [null, !empty($db['settings']['ia_voz_ativa']) ? 'IA de voz salva. Ela só fala de reserva e de relatório.' : 'IA de voz desligada. O botão saiu do painel.'];
+            if (!empty($db['settings']['ia_voz_ativa']) && trim((string) ($db['settings']['chat_openai_key'] ?? '')) === '') {
+                return ['Cole a chave da OpenAI neste card. Sem ela a IA não ouve o áudio.', ''];
+            }
+            $avisoChave = $chaveNova !== '' ? ' A chave nova ficou salva e oculta.' : (trim((string) ($db['settings']['chat_openai_key'] ?? '')) !== '' ? ' A chave que já estava aqui continua oculta.' : '');
+            return [null, (!empty($db['settings']['ia_voz_ativa']) ? 'IA de voz salva. Ela só fala de reserva e de relatório.' : 'IA de voz desligada. O botão saiu do painel.') . $avisoChave];
 
         case 'save_notificacoes':
             if (post('editando') !== '1') {
