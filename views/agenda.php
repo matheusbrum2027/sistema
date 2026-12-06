@@ -112,43 +112,17 @@ foreach ($todas as $trip) {
             if ($admin) {
                 $faixa['cliente'] = $trip['cliente'];
             }
-            if ($leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta') {
-                $deRota = trim((string) ($trip['volta_origem'] ?? ''));
-                $paraRota = trim((string) ($trip['volta_destino'] ?? ''));
-                $faixa['de'] = $deRota !== '' ? $deRota : (string) ($trip['destino'] ?? '');
-                $faixa['para'] = $paraRota !== '' ? $paraRota : (string) ($trip['origem'] ?? '');
-            } elseif ($leg['kind'] === 'volta') {
-                $deRota = trim((string) ($trip['volta_origem'] ?? ''));
-                $paraRota = trim((string) ($trip['volta_destino'] ?? ''));
-                $faixa['de'] = $deRota !== '' ? $deRota : (string) ($trip['origem'] ?? '');
-                $faixa['para'] = $paraRota !== '' ? $paraRota : (string) ($trip['destino'] ?? '');
-            } else {
-                $faixa['de'] = (string) ($trip['origem'] ?? '');
-                $faixa['para'] = (string) ($trip['destino'] ?? '');
-            }
+            $faixa['de'] = (string) ($leg['de'] ?? '');
+            $faixa['para'] = (string) ($leg['para'] ?? '');
             if (!$admin) {
                 $faixa['repasse'] = repasse_do_motorista($trip, $meuId, (string) ($leg['kind'] ?? ''));
             }
             $byDay[$dataLeg][] = $leg + $faixa;
         }
         if (!in_array($statusTrip, ['concluida', 'noshow'], true) && $dataLeg >= $hojeIso && $dataLeg <= $limiteIso) {
-            if ($leg['kind'] === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta') {
-                $deCard = trim((string) ($trip['volta_origem'] ?? ''));
-                $paraCard = trim((string) ($trip['volta_destino'] ?? ''));
-                $deCard = $deCard !== '' ? $deCard : (string) ($trip['destino'] ?? '');
-                $paraCard = $paraCard !== '' ? $paraCard : (string) ($trip['origem'] ?? '');
-            } elseif ($leg['kind'] === 'volta') {
-                $deCard = trim((string) ($trip['volta_origem'] ?? ''));
-                $paraCard = trim((string) ($trip['volta_destino'] ?? ''));
-                $deCard = $deCard !== '' ? $deCard : (string) ($trip['origem'] ?? '');
-                $paraCard = $paraCard !== '' ? $paraCard : (string) ($trip['destino'] ?? '');
-            } else {
-                $deCard = (string) ($trip['origem'] ?? '');
-                $paraCard = (string) ($trip['destino'] ?? '');
-            }
             $card = [
-                'de' => $deCard,
-                'para' => $paraCard,
+                'de' => (string) ($leg['de'] ?? ''),
+                'para' => (string) ($leg['para'] ?? ''),
                 'status' => $statusTrip,
             ];
             if (!$admin) {
@@ -209,11 +183,11 @@ $cartaoAgenda = static function (array $leg, bool $admin, array $obsPorId): void
       <span class="agenda-card-topo">
         <span class="agenda-card-hora"><?= e($horaLeg) ?></span>
         <span class="chip-id <?= $idCls ?>">#<?= (int) $leg['id'] ?></span>
-        <span class="chip-tipo"><?= e((string) ($leg['label'] ?? '')) ?></span>
+        <span class="chip-tipo"><?= e(rotulo_trecho($leg)) ?></span>
         <?php if ($frotaLbl !== ''): ?><span class="chip-frota frota-<?= e(($leg['frota'] ?? '') !== '' ? (string) $leg['frota'] : 'carro') ?>"><?= e($frotaLbl) ?></span><?php endif; ?>
         <?= status_badge((string) ($leg['status'] ?? '')) ?>
       </span>
-      <?php if ($de !== '' || $para !== ''): ?><span class="agenda-card-rota"><?= e($de) ?> → <?= e($para) ?></span><?php endif; ?>
+      <?php if ($de !== '' || $para !== ''): ?><span class="agenda-card-rota"><?= rota_titulo_html($de, $para) ?></span><?php endif; ?>
       <?php if (!$admin): ?><span class="agenda-card-repasse">Repasse <?= e(brl((float) ($leg['repasse'] ?? 0))) ?></span><?php endif; ?>
       <?php if ($admin && trim((string) ($leg['cliente'] ?? '')) !== ''): ?><span class="agenda-card-cli"><?= e((string) $leg['cliente']) ?></span><?php endif; ?>
       <?php if ($obsChip !== ''): ?><span class="agenda-card-obs"><?= e($obsChip) ?></span><?php endif; ?>
@@ -268,8 +242,8 @@ if (!$admin) {
           <span><?= e($p['hora'] !== '' ? $p['hora'] : '--:--') ?></span>
         </span>
         <span class="viagem-info">
-          <span class="viagem-topo"><span class="chip-meta"><span class="<?= $p['passou'] ? 'chip-late' : 'chip-ok' ?>">#<?= (int) $p['id'] ?></span> <?= e($p['label']) ?></span> <?= status_badge($p['status']) ?></span>
-          <span class="viagem-rota"><?= e($p['de']) ?> → <?= e($p['para']) ?></span>
+          <span class="viagem-topo"><span class="chip-meta"><span class="<?= $p['passou'] ? 'chip-late' : 'chip-ok' ?>">#<?= (int) $p['id'] ?></span> <?= e(rotulo_trecho($p)) ?></span> <?= status_badge($p['status']) ?></span>
+          <span class="viagem-rota"><?= rota_titulo_html((string) ($p['de'] ?? ''), (string) ($p['para'] ?? '')) ?></span>
           <?php if (!$admin): ?><span class="viagem-repasse">Repasse <?= e(brl((float) ($p['repasse'] ?? 0))) ?></span><?php endif; ?>
           <?php if ($admin): ?><span class="viagem-cli"><?= e($p['cliente']) ?></span><?php endif; ?>
           <?php $obsCard = $admin ? trim((string) ($obsPorId[(int) $p['id']] ?? '')) : ''; ?>
@@ -425,9 +399,9 @@ if (!$admin) {
           <button type="button" class="chip chip-<?= e($leg['kind']) ?><?= (string) ($leg['status'] ?? '') === 'cancelada' ? ' chip-cancelada' : '' ?><?= !empty($leg['passou']) ? ' chip-passou' : '' ?>" data-dia="<?= e($key) ?>" data-open-dialog="dlg-ver-<?= (int) $leg['id'] ?>" data-reserva-id="<?= (int) $leg['id'] ?>" aria-label="Reserva #<?= (int) $leg['id'] ?>, <?= e($leg['label']) ?><?= $frotaLbl !== '' ? ' ' . e($frotaLbl) : '' ?> <?= e($horaLeg) ?>, <?= e($leg['place']) ?><?= $obsChip !== '' ? '. ' . e($obsChip) : '' ?>">
             <span class="chip-id <?= $idCls ?>">#<?= (int) $leg['id'] ?></span>
             <?php if ($frotaLbl !== ''): ?><span class="chip-frota frota-<?= e(($leg['frota'] ?? '') !== '' ? $leg['frota'] : 'carro') ?>"><?= e($frotaLbl) ?></span><?php endif; ?>
-            <span class="chip-tipo"><?= e($leg['label']) ?></span>
+            <span class="chip-tipo"><?= e(rotulo_trecho($leg)) ?></span>
             <span class="chip-hora"><?= e($horaLeg) ?></span>
-            <span class="chip-place"><?= e(short_place((string) ($leg['de'] ?? ''))) ?> → <?= e(short_place((string) ($leg['para'] ?? ''))) ?></span>
+            <span class="chip-place"><?= rota_titulo_html((string) ($leg['de'] ?? ''), (string) ($leg['para'] ?? '')) ?></span>
             <?php if (!$admin): ?><span class="chip-repasse">Repasse <?= e(brl((float) ($leg['repasse'] ?? 0))) ?></span><?php endif; ?>
             <?php if ($obsChip !== ''): ?><span class="chip-obs"><?= e($obsChip) ?></span><?php endif; ?>
           </button>

@@ -42,6 +42,62 @@ function short_place(string $place): string
     return mb_substr($place, 0, 40) . '…';
 }
 
+/** Embarque e desembarque do trecho que o motorista vê no cartão. */
+function rota_do_trecho(array $trip, string $kind): array
+{
+    $tipo = (string) ($trip['tipo'] ?? '');
+    if ($kind === 'volta' && $tipo === 'ida_volta') {
+        $de = trim((string) ($trip['volta_origem'] ?? ''));
+        $para = trim((string) ($trip['volta_destino'] ?? ''));
+        if ($de === '') {
+            $de = trim((string) ($trip['destino'] ?? ''));
+        }
+        if ($para === '') {
+            $para = trim((string) ($trip['origem'] ?? ''));
+        }
+    } else {
+        $de = trim((string) ($trip['origem'] ?? ''));
+        $para = trim((string) ($trip['destino'] ?? ''));
+        if ($kind === 'volta') {
+            $voltaDe = trim((string) ($trip['volta_origem'] ?? ''));
+            $voltaPara = trim((string) ($trip['volta_destino'] ?? ''));
+            if ($voltaDe !== '') {
+                $de = $voltaDe;
+            }
+            if ($voltaPara !== '') {
+                $para = $voltaPara;
+            }
+        }
+    }
+    return ['de' => $de, 'para' => $para];
+}
+
+function rotulo_trecho(array $leg): string
+{
+    $label = trim((string) ($leg['label'] ?? ''));
+    if ((string) ($leg['conjunto'] ?? '') === 'ida_volta' && $label !== '') {
+        return 'IDA E VOLTA · ' . $label;
+    }
+    return $label;
+}
+
+function rota_titulo_html(string $de, string $para): string
+{
+    $de = trim($de);
+    $para = trim($para);
+    if ($de === '' && $para === '') {
+        return '';
+    }
+    $html = '<span class="rota-titulo">';
+    if ($de !== '') {
+        $html .= '<span class="rota-embarque">' . e($de) . '</span>';
+    }
+    if ($para !== '') {
+        $html .= '<span class="rota-desembarque">' . e($para) . '</span>';
+    }
+    return $html . '</span>';
+}
+
 function momento_passou(string $data, string $hora): bool
 {
     $hora = $hora !== '' ? $hora : '00:00';
@@ -120,7 +176,13 @@ function agenda_legs(array $trip): array
             'place' => short_place($lugarVolta),
         ];
     }
+    $conjunto = (string) ($trip['conjunto'] ?? '');
     foreach ($legs as &$leg) {
+        $rota = rota_do_trecho($trip, (string) ($leg['kind'] ?? ''));
+        $leg['de'] = $rota['de'];
+        $leg['para'] = $rota['para'];
+        $leg['place'] = $rota['para'] !== '' ? $rota['de'] . ' → ' . $rota['para'] : $rota['de'];
+        $leg['conjunto'] = $conjunto;
         $leg['passou'] = momento_passou($leg['data'], $leg['hora']);
         $leg['id'] = (int) $trip['id'];
     }

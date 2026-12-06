@@ -1044,9 +1044,14 @@ button.cal-day-top { appearance: none; border: 0; background: transparent; color
 .cal-day .chip-frota.frota-lugares { background: #4f46e5; }
 .cal-day .chip-frota.frota-carro { background: #f26b1a; }
 .cal-day .chip-place {
-  min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis;
-  font-weight: 650; color: #fff;
+  min-width: 0; flex: 1 1 100%; overflow: visible; text-overflow: clip;
+  white-space: normal; font-weight: 650; color: #fff;
 }
+.rota-titulo { display: grid; gap: 2px; min-width: 0; white-space: normal; overflow: visible; }
+.rota-embarque, .rota-desembarque {
+  display: block; min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+}
+.rota-desembarque::before { content: "→ "; }
 .cal-day .chip-obs {
   flex: 1 1 100%; min-width: 0; overflow: hidden;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
@@ -2164,7 +2169,7 @@ html[data-theme="dark"] .nav-scroll::-webkit-scrollbar-thumb { background: #4650
   .cal-foco .chip {
     display: grid; grid-template-columns: auto auto auto minmax(0, 1fr);
     gap: 4px 6px; align-items: center; width: 100%; max-width: 100%;
-    box-sizing: border-box; white-space: normal; overflow: hidden;
+    box-sizing: border-box; white-space: normal; overflow: visible;
     padding: 10px; border-radius: 10px; font-size: 13px; text-align: left;
   }
   .cal-foco .chip-ida { background: #1d4e89; color: #fff; }
@@ -2180,9 +2185,14 @@ html[data-theme="dark"] .nav-scroll::-webkit-scrollbar-thumb { background: #4650
   .cal-foco .chip-frota.frota-carro { background: #f26b1a; }
   .cal-foco .chip-place, .cal-foco .chip-repasse, .cal-foco .chip-obs {
     grid-column: 1 / -1; display: block; min-width: 0; max-width: 100%;
-    overflow: hidden; color: #fff;
+    overflow: visible; color: #fff;
   }
   .cal-foco .chip-place { white-space: normal; line-height: 1.35; font-weight: 750; }
+  .rota-titulo { display: grid; gap: 2px; min-width: 0; white-space: normal; overflow: visible; }
+  .rota-embarque, .rota-desembarque {
+    display: block; min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  }
+  .rota-desembarque::before { content: "→ "; }
   .cal-foco .chip-repasse { font-weight: 800; }
   .cal-foco .chip-obs {
     white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
@@ -3503,9 +3513,10 @@ dialog.dlg-ficha.dlg-dossie:modal {
 .agenda-card-rota,
 .agenda-card-cli,
 .agenda-card-obs {
-  min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-width: 0; overflow: visible; white-space: normal;
 }
 .agenda-card-rota { font-weight: 650; font-size: 13px; }
+.viagem-rota { font-size: 14px; font-weight: 600; overflow: visible; white-space: normal; }
 .agenda-card-cli,
 .agenda-card-obs { color: var(--muted); font-size: 12px; }
 .lista-dias { display: grid; gap: 14px; }
