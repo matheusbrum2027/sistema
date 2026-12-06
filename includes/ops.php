@@ -863,13 +863,31 @@ function repasses_da_reserva(array $trip): array
     return $mapa;
 }
 
-function repasse_do_motorista(array $trip, int $motoristaId): float
+function repasse_do_motorista(array $trip, int $motoristaId, string $perna = ''): float
 {
     if ($motoristaId <= 0) {
         return 0.0;
     }
-    $mapa = repasses_da_reserva($trip);
-    return round((float) ($mapa[$motoristaId] ?? 0), 2);
+    $bruto = $trip['repasses'] ?? null;
+    if (is_array($bruto) && $bruto !== []) {
+        foreach ($bruto as $id => $valor) {
+            if ((int) $id === $motoristaId) {
+                return round(max(0, (float) $valor), 2);
+            }
+        }
+        return 0.0;
+    }
+    if ($perna !== '' && !perna_do_motorista($trip, $perna, $motoristaId)) {
+        return 0.0;
+    }
+    $principal = (int) ($trip['motorista_id'] ?? 0);
+    if ($perna === 'volta' && (string) ($trip['tipo'] ?? '') === 'ida_volta' && (int) ($trip['motorista_volta_id'] ?? 0) > 0) {
+        $principal = (int) $trip['motorista_volta_id'];
+    }
+    if ($motoristaId !== $principal) {
+        return 0.0;
+    }
+    return round(max(0, (float) ($trip['repasse'] ?? 0)), 2);
 }
 
 /** Grava o valor de cada motorista do trecho. O campo repasse continua sendo a soma, para o financeiro. */

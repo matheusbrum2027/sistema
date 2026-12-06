@@ -127,7 +127,7 @@ foreach ($todas as $trip) {
                 $faixa['para'] = (string) ($trip['destino'] ?? '');
             }
             if (!$admin) {
-                $faixa['repasse'] = repasse_do_motorista($trip, $meuId);
+                $faixa['repasse'] = repasse_do_motorista($trip, $meuId, (string) ($leg['kind'] ?? ''));
             }
             $byDay[$dataLeg][] = $leg + $faixa;
         }
@@ -152,7 +152,7 @@ foreach ($todas as $trip) {
                 'status' => $statusTrip,
             ];
             if (!$admin) {
-                $card['repasse'] = repasse_do_motorista($trip, $meuId);
+                $card['repasse'] = repasse_do_motorista($trip, $meuId, (string) ($leg['kind'] ?? ''));
             }
             if ($admin) {
                 $card['cliente'] = (string) $trip['cliente'];
