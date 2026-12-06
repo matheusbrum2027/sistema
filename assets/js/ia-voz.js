@@ -34,6 +34,8 @@
     { chave: 'q', pergunta: 'Cliente ou número. Diga todos se não quiser filtrar' },
   ];
   let passo = 0;
+  let campoCriar = 'cliente';
+  let perguntaCriar = 'Nome completo';
   let tipoViagem = 'ida';
   if (!abrir || !painel || !mic || !msgs || !escolha || !rodape) return;
 
@@ -120,6 +122,8 @@
     modo = '';
     reservaId = 0;
     passo = 0;
+    campoCriar = 'cliente';
+    perguntaCriar = 'Nome completo';
     tipoViagem = 'ida';
     soltar();
     escolha.hidden = false;
@@ -143,14 +147,23 @@
   const listaAtual = () => (modo === 'relatorio' ? filtrosRelatorio : filtroAtual());
 
   const abrirCampo = () => {
-    const item = listaAtual()[passo];
-    if (!item) return;
+    if (modo === 'relatorio') {
+      const item = filtrosRelatorio[passo];
+      if (!item) return;
+      if (formNumero) formNumero.hidden = true;
+      escolha.hidden = true;
+      rodape.hidden = false;
+      if (campoEl) campoEl.textContent = item.pergunta;
+      bolha(item.pergunta);
+      if (!micRecusado) comecar();
+      return;
+    }
     if (formNumero) formNumero.hidden = true;
     escolha.hidden = true;
     rodape.hidden = false;
-    if (campoEl) campoEl.textContent = item.pergunta;
-    bolha(item.pergunta);
-    if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
+    if (campoEl) campoEl.textContent = perguntaCriar;
+    bolha(perguntaCriar);
+    travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     if (!micRecusado) comecar();
   };
 
@@ -189,10 +202,13 @@
     corpo.append('csrf', csrf);
     corpo.append('modo', modo === 'editar' ? 'editar' : (modo === 'relatorio' ? 'relatorio' : 'criar'));
     corpo.append('id', modo === 'editar' ? String(reservaId) : '');
-    if (modo === 'criar' || modo === 'relatorio') {
-      const item = listaAtual()[passo];
+    if (modo === 'criar') {
+      corpo.append('campo', campoCriar);
+      if (campoCriar === 'cliente') corpo.append('reiniciar', '1');
+    } else if (modo === 'relatorio') {
+      const item = filtrosRelatorio[passo];
       corpo.append('campo', item ? item.chave : '');
-      if (item && (item.chave === 'cliente' || item.chave === 'de')) corpo.append('reiniciar', '1');
+      if (item && item.chave === 'de') corpo.append('reiniciar', '1');
     }
     if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     if (modo === 'editar') travar('A IA está editando a reserva #' + reservaId + '. O restante não muda.');
@@ -201,8 +217,15 @@
       const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin' });
       const dados = await resp.json();
       caixa.remove();
-      if ((modo === 'criar' || modo === 'relatorio') && dados.aceito && dados.continua) {
-        if (dados.tipo) tipoViagem = dados.tipo;
+      if (modo === 'criar' && dados.aceito && dados.continua && dados.pergunta) {
+        campoCriar = dados.campo || campoCriar;
+        perguntaCriar = dados.pergunta;
+        enviando = false;
+        mic.disabled = false;
+        abrirCampo();
+        return;
+      }
+      if (modo === 'relatorio' && dados.aceito && dados.continua) {
         passo += 1;
         enviando = false;
         mic.disabled = false;
@@ -318,6 +341,8 @@
     modo = 'criar';
     reservaId = 0;
     passo = 0;
+    campoCriar = 'cliente';
+    perguntaCriar = 'Nome completo';
     tipoViagem = 'ida';
     if (formNumero) formNumero.hidden = true;
     travar('A IA está montando a reserva. O painel fica parado até ela terminar.');

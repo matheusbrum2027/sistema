@@ -2249,7 +2249,16 @@ function ops_dispatch(array &$db, string $action): ?array
                 return ['Clique em Editar antes de alterar a IA de voz.', ''];
             }
             $db['settings']['ia_voz_ativa'] = post('ia_voz_ativa') === '1';
-            return [null, !empty($db['settings']['ia_voz_ativa']) ? 'IA de voz ligada. O botão aparece no canto inferior direito.' : 'IA de voz desligada. O botão saiu do painel.'];
+            $modelo = one_of(post('ia_modelo'), ['gpt-4.1-nano', 'gpt-4o-mini'], 'gpt-4.1-nano');
+            $db['settings']['ia_modelo'] = $modelo;
+            $chaveNova = trim(post('openai_key'));
+            if ($chaveNova !== '') {
+                if (!preg_match('/^sk-[A-Za-z0-9_\-]{16,}$/', $chaveNova)) {
+                    return ['A chave da OpenAI não foi reconhecida. Ela não foi trocada.', ''];
+                }
+                $db['settings']['chat_openai_key'] = $chaveNova;
+            }
+            return [null, !empty($db['settings']['ia_voz_ativa']) ? 'IA de voz salva. Ela só fala de reserva e de relatório.' : 'IA de voz desligada. O botão saiu do painel.'];
 
         case 'save_notificacoes':
             if (post('editando') !== '1') {

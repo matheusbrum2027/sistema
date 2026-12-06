@@ -728,6 +728,7 @@ function normalize_db(array $db): array
         'notif_som' => true,
         'notif_vibrar' => true,
         'ia_voz_ativa' => false,
+        'ia_modelo' => 'gpt-4.1-nano',
         'chat_ignorar_grupos' => true,
         'chat_ia_ativa' => true,
         'wa_mostrar_digitando' => true,

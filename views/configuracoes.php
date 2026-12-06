@@ -208,6 +208,17 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
     <?= csrf_fields('save_ia_voz') ?>
     <input type="hidden" name="editando" value="0">
     <fieldset class="cfg-lock">
+      <p class="hint full">A IA do canto só entende reserva e relatório financeiro. Ela não exclui nada e não fala de outro assunto. A chave fica oculta. Toque em Editar para mudar.</p>
+      <label class="field full">Chave da OpenAI
+        <input type="password" name="openai_key" maxlength="256" autocomplete="off" placeholder="<?= trim((string) ($s['chat_openai_key'] ?? '')) !== '' ? 'Cadastrada e oculta. Preencha só para trocar.' : 'sk-…' ?>">
+      </label>
+      <label class="field">Modelo
+        <select name="ia_modelo">
+          <?php $modeloIa = (string) ($s['ia_modelo'] ?? 'gpt-4.1-nano'); ?>
+          <option value="gpt-4.1-nano"<?= $modeloIa !== 'gpt-4o-mini' ? ' selected' : '' ?>>Econômico</option>
+          <option value="gpt-4o-mini"<?= $modeloIa === 'gpt-4o-mini' ? ' selected' : '' ?>>Equilíbrio</option>
+        </select>
+      </label>
       <label class="cfg-switch full"><input type="checkbox" name="ia_voz_ativa" value="1"<?= !empty($s['ia_voz_ativa']) ? ' checked' : '' ?>> <span>Ativar IA de voz<small>Mostra o chat de áudio no canto inferior direito. Desligada, o botão some.</small></span></label>
       <div class="form-actions full"><button class="btn btn-primary" type="submit">Salvar IA de voz</button></div>
     </fieldset>
