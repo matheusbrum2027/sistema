@@ -200,7 +200,7 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
   <header class="card-h">
     <div>
       <h2>IA de voz</h2>
-      <p class="cfg-lead">O botão no canto inferior direito só aparece com esta opção ligada. Toque em Editar para mudar.</p>
+      <p class="cfg-lead">O botão no canto inferior direito só aparece para o admin master, e somente com esta opção ligada. Toque em Editar para mudar.</p>
     </div>
     <button class="btn btn-sm" type="button" data-cfg-edit>Editar</button>
   </header>

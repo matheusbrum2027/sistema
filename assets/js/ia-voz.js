@@ -3,12 +3,19 @@
   const painel = document.getElementById('ia-voz-painel');
   const fechar = document.getElementById('ia-voz-fechar');
   const msgs = document.getElementById('ia-voz-msgs');
+  const escolha = document.getElementById('ia-voz-escolha');
+  const formNumero = document.getElementById('ia-voz-numero');
+  const rodape = document.getElementById('ia-voz-rodape');
   const mic = document.getElementById('ia-voz-mic');
   const micTxt = document.getElementById('ia-voz-mic-txt');
   const aviso = document.getElementById('ia-voz-aviso');
-  if (!abrir || !painel || !mic || !msgs) return;
+  const btnCriar = document.getElementById('ia-voz-criar');
+  const btnEditar = document.getElementById('ia-voz-editar');
+  if (!abrir || !painel || !mic || !msgs || !escolha || !rodape) return;
 
   const csrf = document.querySelector('meta[name="csrf"]')?.getAttribute('content') || '';
+  let modo = '';
+  let reservaId = 0;
   let gravando = false;
   let enviando = false;
   let recorder = null;
@@ -16,24 +23,35 @@
   let pedacos = [];
   let timer = null;
   let inicio = 0;
+  let digitando = 0;
 
-  const bolha = (texto, eu) => {
+  const bolha = (texto) => {
     const p = document.createElement('p');
-    p.className = 'ia-voz-bolha ' + (eu ? 'ia-voz-eu' : 'ia-voz-ia');
-    p.textContent = texto;
+    p.className = 'ia-voz-bolha ia-voz-ia';
+    p.textContent = '';
     msgs.appendChild(p);
     msgs.scrollTop = msgs.scrollHeight;
+    const id = ++digitando;
+    let i = 0;
+    const passo = () => {
+      if (id !== digitando) return;
+      i += 1;
+      p.textContent = texto.slice(0, i);
+      msgs.scrollTop = msgs.scrollHeight;
+      if (i < texto.length) window.setTimeout(passo, 14);
+    };
+    passo();
   };
 
-  const setAberto = (aberto) => {
-    painel.hidden = !aberto;
-    abrir.hidden = aberto;
-    abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-    if (aberto) msgs.scrollTop = msgs.scrollHeight;
+  const obra = () => {
+    const caixa = document.createElement('div');
+    caixa.className = 'ia-voz-obra';
+    caixa.setAttribute('aria-label', 'Processando');
+    caixa.innerHTML = '<i></i><i></i><i></i>';
+    msgs.appendChild(caixa);
+    msgs.scrollTop = msgs.scrollHeight;
+    return caixa;
   };
-
-  abrir.addEventListener('click', () => setAberto(painel.hidden));
-  fechar?.addEventListener('click', () => setAberto(false));
 
   const pararFaixa = () => {
     if (timer) {
@@ -46,6 +64,32 @@
     }
   };
 
+  const mostrarEscolha = () => {
+    modo = '';
+    reservaId = 0;
+    escolha.hidden = false;
+    formNumero.hidden = true;
+    rodape.hidden = true;
+    if (micTxt) micTxt.textContent = 'Gravar';
+  };
+
+  const setAberto = (aberto) => {
+    painel.hidden = !aberto;
+    abrir.hidden = aberto;
+    abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    if (!aberto) {
+      if (gravando && recorder && recorder.state !== 'inactive') recorder.stop();
+      gravando = false;
+      pararFaixa();
+      return;
+    }
+    msgs.replaceChildren();
+    mostrarEscolha();
+  };
+
+  abrir.addEventListener('click', () => setAberto(painel.hidden));
+  fechar?.addEventListener('click', () => setAberto(false));
+
   const tempo = () => {
     const s = Math.min(60, Math.floor((Date.now() - inicio) / 1000));
     const mm = String(Math.floor(s / 60));
@@ -57,23 +101,32 @@
   const enviar = async (blob) => {
     enviando = true;
     mic.disabled = true;
-    if (micTxt) micTxt.textContent = 'Ouvindo…';
-    if (aviso) aviso.textContent = 'Ouvindo o áudio. Não digite nada: este chat não tem texto.';
+    rodape.hidden = true;
+    const caixa = obra();
     const corpo = new FormData();
     corpo.append('csrf', csrf);
+    corpo.append('modo', modo === 'editar' ? 'editar' : 'criar');
+    corpo.append('id', String(reservaId));
     corpo.append('audio', blob, 'pedido.webm');
     try {
       const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin' });
       const dados = await resp.json();
-      if (dados.texto) bolha(dados.texto, true);
-      bolha(dados.resposta || dados.erro || 'Não consegui responder agora.', false);
+      caixa.remove();
+      bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
+      if (dados.continua) {
+        rodape.hidden = false;
+      } else {
+        window.setTimeout(mostrarEscolha, 400);
+      }
     } catch (e) {
-      bolha('Não consegui enviar o áudio. Tente gravar de novo.', false);
+      caixa.remove();
+      bolha('Não consegui enviar o áudio. Grave de novo.');
+      rodape.hidden = false;
     } finally {
       enviando = false;
       mic.disabled = false;
       if (micTxt) micTxt.textContent = 'Gravar';
-      if (aviso) aviso.textContent = 'Toque para gravar. Toque de novo para enviar. Não há campo para digitar.';
+      if (aviso) aviso.textContent = 'O áudio segue direto. A transcrição não aparece no chat.';
     }
   };
 
@@ -94,7 +147,7 @@
       recorder = null;
       pararFaixa();
       if (blob.size < 800) {
-        bolha('A gravação ficou curta demais. Fale o pedido e toque de novo para enviar.', false);
+        bolha('A gravação ficou curta demais. Fale de novo.');
         if (micTxt) micTxt.textContent = 'Gravar';
         return;
       }
@@ -104,12 +157,8 @@
     else atual.onstop();
   };
 
-  mic.addEventListener('click', async () => {
-    if (enviando) return;
-    if (gravando) {
-      pararEEnviar();
-      return;
-    }
+  const comecar = async () => {
+    if (enviando || gravando) return;
     if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
       if (aviso) aviso.textContent = 'Este navegador não libera o microfone.';
       return;
@@ -134,7 +183,48 @@
     mic.classList.add('is-on');
     mic.setAttribute('aria-pressed', 'true');
     if (micTxt) micTxt.textContent = 'Enviar 0:00';
-    if (aviso) aviso.textContent = 'Gravando. Toque em Enviar quando terminar. Máximo de 1 minuto.';
+    if (aviso) aviso.textContent = 'Gravando. Toque em Enviar quando terminar.';
     timer = setInterval(tempo, 250);
+  };
+
+  mic.addEventListener('click', () => {
+    if (enviando) return;
+    if (gravando) pararEEnviar();
+    else comecar();
+  });
+
+  btnCriar?.addEventListener('click', () => {
+    modo = 'criar';
+    reservaId = 0;
+    escolha.hidden = true;
+    formNumero.hidden = true;
+    rodape.hidden = false;
+    comecar();
+  });
+
+  btnEditar?.addEventListener('click', () => {
+    modo = 'editar';
+    escolha.hidden = true;
+    rodape.hidden = true;
+    formNumero.hidden = false;
+    formNumero.querySelector('input')?.focus();
+  });
+
+  formNumero?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const bruto = formNumero.querySelector('input')?.value || '';
+    const id = Number.parseInt(bruto, 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      bolha('Informe só o número da reserva.');
+      return;
+    }
+    reservaId = id;
+    formNumero.hidden = true;
+    const caixa = obra();
+    window.setTimeout(() => {
+      caixa.remove();
+      bolha('O QUE VC QUER ALTERAR?');
+      rodape.hidden = false;
+    }, 900);
   });
 })();

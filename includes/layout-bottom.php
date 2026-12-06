@@ -231,7 +231,7 @@ declare(strict_types=1);
     </form>
   </section>
 </aside>
-<?php if (!empty($db['settings']['ia_voz_ativa'])): ?>
+<?php if (!empty($db['settings']['ia_voz_ativa']) && eh_master()): ?>
 <button class="ia-voz-fab" type="button" id="ia-voz-abrir" aria-controls="ia-voz-painel" aria-expanded="false" title="IA de transporte executivo">
   <img src="assets/img/ia-executivo.png" alt="" width="72" height="72">
 </button>
@@ -240,22 +240,30 @@ declare(strict_types=1);
     <img src="assets/img/ia-executivo.png" alt="" width="42" height="42">
     <div>
       <strong>IA de transporte executivo</strong>
-      <small>Só áudio. Não exclui e não edita.</small>
+      <small>Só o admin master. Não exclui e não edita.</small>
     </div>
     <button class="ia-voz-x" type="button" id="ia-voz-fechar" aria-label="Fechar">×</button>
   </header>
-  <div class="ia-voz-msgs" id="ia-voz-msgs">
-    <p class="ia-voz-bolha ia-voz-ia">Pode consultar uma reserva, listar a agenda ou criar uma reserva nova. Eu não excluo, não cancelo e não altero o que já existe.</p>
+  <div class="ia-voz-msgs" id="ia-voz-msgs"></div>
+  <div class="ia-voz-escolha" id="ia-voz-escolha">
+    <button type="button" id="ia-voz-criar">CRIAR RESERVA</button>
+    <button type="button" id="ia-voz-editar">EDITAR RESERVA</button>
   </div>
-  <div class="ia-voz-rodape">
+  <form class="ia-voz-numero" id="ia-voz-numero" hidden>
+    <label>Número da reserva
+      <input name="numero" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Ex.: 1712">
+    </label>
+    <button type="submit">Continuar</button>
+  </form>
+  <div class="ia-voz-rodape" id="ia-voz-rodape" hidden>
     <button class="ia-voz-mic" type="button" id="ia-voz-mic" aria-pressed="false">
       <span class="ia-voz-mic-anel" aria-hidden="true"></span>
       <span id="ia-voz-mic-txt">Gravar</span>
     </button>
-    <p class="ia-voz-aviso" id="ia-voz-aviso">Toque para gravar. Toque de novo para enviar. Não há campo para digitar.</p>
+    <p class="ia-voz-aviso" id="ia-voz-aviso">O áudio segue direto. A transcrição não aparece no chat.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=2"></script>
+<script src="assets/js/ia-voz.js?v=3"></script>
 <?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>

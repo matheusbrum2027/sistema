@@ -853,7 +853,208 @@ function ia_voz_acoes(): array
 
 function ia_voz_recusa(): string
 {
-    return 'Não faço isso. Eu não excluo, não cancelo, não edito e não altero nada que já existe. Posso consultar, listar a agenda e criar uma reserva nova.';
+    return 'Não faço isso. Eu não excluo, não cancelo e não altero reserva que já existe. Posso criar uma reserva nova e definir o status só na criação.';
+}
+
+function ia_voz_pede_mudanca(string $texto): bool
+{
+    $t = ia_voz_normalizar($texto);
+    if ($t === '') {
+        return false;
+    }
+    if (preg_match('/\b(exclu\w*|apag\w*|delet\w*|remov\w*|cancel\w*|anula\w*|edit\w*)\b/u', $t) === 1) {
+        return true;
+    }
+    return preg_match('/\b(alter\w*|atualiz\w*|corrig\w*|modific\w*)\b/u', $t) === 1
+        && preg_match('/\b(reserva|corrida|viagem|cadastro|status)\b/u', $t) === 1;
+}
+
+/** Campos obrigatórios iguais aos marcados com * no formulário manual. */
+function ia_voz_faltando(array $campos): array
+{
+    $tipo = (string) ($campos['tipo'] ?? 'ida');
+    $mapa = [
+        'cliente' => 'Nome completo',
+        'documento' => 'CPF/CNPJ',
+        'email' => 'Email',
+        'telefone' => 'Telefone',
+        'origem' => $tipo === 'hora' ? 'Endereço de início' : 'Local de embarque',
+        'destino' => 'Local de desembarque',
+        'data' => $tipo === 'hora' ? 'Data' : 'Data do embarque',
+    ];
+    if ($tipo === 'hora') {
+        unset($mapa['destino']);
+    }
+    $falta = [];
+    foreach ($mapa as $chave => $rotulo) {
+        if (trim((string) ($campos[$chave] ?? '')) === '') {
+            $falta[] = $rotulo;
+        }
+    }
+    $email = trim((string) ($campos['email'] ?? ''));
+    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false && !in_array('Email', $falta, true)) {
+        $falta[] = 'Email';
+    }
+    return $falta;
+}
+
+function ia_voz_rascunho(): array
+{
+    $atual = $_SESSION['ia_voz_rascunho'] ?? [];
+    return is_array($atual) ? $atual : [];
+}
+
+function ia_voz_juntar(array $base, array $novo): array
+{
+    foreach ($novo as $chave => $valor) {
+        if (!is_scalar($valor)) {
+            continue;
+        }
+        $texto = trim((string) $valor);
+        if ($texto !== '') {
+            $base[$chave] = $texto;
+        }
+    }
+    $data = ia_operador_data((string) ($base['data'] ?? ''));
+    if ($data !== '') {
+        $base['data'] = $data;
+    }
+    $hora = ia_operador_hora((string) ($base['hora'] ?? ''));
+    if ($hora !== '') {
+        $base['hora'] = $hora;
+    } else {
+        unset($base['hora']);
+    }
+    $tipo = (string) ($base['tipo'] ?? '');
+    if (!in_array($tipo, ['ida', 'volta', 'ida_volta', 'hora'], true)) {
+        $base['tipo'] = 'ida';
+    }
+    $status = ia_operador_status_normal((string) ($base['status'] ?? ''));
+    if (in_array($status, ['pendente', 'reserva', 'andamento', 'concluida', 'noshow'], true)) {
+        $base['status'] = $status;
+    } else {
+        unset($base['status']);
+    }
+    return $base;
+}
+
+function ia_voz_extrair(array $db, string $pedido, array $rascunho): array
+{
+    $key = atendimento_openai_key($db);
+    if ($key === '' || !function_exists('curl_init')) {
+        return [false, []];
+    }
+    $ja = $rascunho === [] ? '' : 'Já anotado, não apague: ' . json_encode($rascunho, JSON_UNESCAPED_UNICODE) . "\n";
+    $sistema = "Extraia os dados de uma reserva NOVA do Transfer FLN. Não edite e não cancele reserva existente.\n"
+        . "Responda só JSON com a chave campos.\n"
+        . "campos pode ter: cliente, documento, email, telefone, origem, destino, data (YYYY-MM-DD), hora (HH:MM), pax, valor, tipo (ida, volta, ida_volta ou hora), categoria, status (pendente, reserva, andamento, concluida ou noshow), obs.\n"
+        . "Preencha somente o que foi dito agora. Não invente telefone, documento, e-mail, endereço, data, hora, valor ou status.\n"
+        . "Status só entra se a pessoa definir o status inicial da reserva nova. Nunca use cancelada.\n"
+        . $ja
+        . "Hoje é " . today()->format('Y-m-d') . ".";
+    $payload = [
+        'model' => 'gpt-4o-mini',
+        'temperature' => 0,
+        'response_format' => ['type' => 'json_object'],
+        'messages' => [
+            ['role' => 'system', 'content' => $sistema],
+            ['role' => 'user', 'content' => mb_substr($pedido, 0, 800)],
+        ],
+        'max_tokens' => 280,
+    ];
+    $ch = curl_init('https://api.openai.com/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    if (function_exists('curl_ca_nativo')) {
+        curl_ca_nativo($ch);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code < 200 || $code >= 300) {
+        return [false, []];
+    }
+    $json = json_decode((string) $raw, true);
+    $txt = trim((string) ($json['choices'][0]['message']['content'] ?? ''));
+    $decisao = json_decode($txt, true);
+    $campos = is_array($decisao['campos'] ?? null) ? $decisao['campos'] : (is_array($decisao) ? $decisao : []);
+    return [true, $campos];
+}
+
+function ia_voz_criar_painel(array $campos): string
+{
+    $campos['canal'] = 'painel';
+    $campos['comunicar'] = false;
+    try {
+        $resultado = com_db('ia_voz_criar', static function (array &$db) use ($campos): string {
+            $cliente = clip(ia_operador_campo($campos, 'cliente'), 80);
+            $documento = clip(ia_operador_campo($campos, 'documento'), 20);
+            $email = mb_strtolower(clip(ia_operador_campo($campos, 'email'), 80));
+            $telefone = clip(ia_operador_campo($campos, 'telefone'), 30);
+            $origem = clip(ia_operador_campo($campos, 'origem'), 180);
+            $destino = clip(ia_operador_campo($campos, 'destino'), 180);
+            $data = ia_operador_data(ia_operador_campo($campos, 'data'));
+            $hora = ia_operador_hora(ia_operador_campo($campos, 'hora'));
+            $tipo = ia_operador_campo($campos, 'tipo');
+            if (!in_array($tipo, ['ida', 'volta', 'ida_volta', 'hora'], true)) {
+                $tipo = 'ida';
+            }
+            $valor = ia_operador_valor($campos['valor'] ?? '');
+            if ($valor === null || $valor < 0) {
+                $valor = 0.0;
+            }
+            $pax = (int) ($campos['pax'] ?? 1);
+            if ($pax < 1 || $pax > 40) {
+                $pax = 1;
+            }
+            $status = ia_operador_status_normal(ia_operador_campo($campos, 'status'));
+            if (!in_array($status, ['pendente', 'reserva', 'andamento', 'concluida', 'noshow'], true)) {
+                $status = 'pendente';
+            }
+            $trip = blank_trip(0);
+            $trip['id'] = proximo_id_transfer($db);
+            $trip['cliente'] = $cliente;
+            $trip['documento'] = $documento;
+            $trip['email'] = $email;
+            $trip['telefone'] = $telefone;
+            $trip['origem'] = $origem;
+            $trip['destino'] = $destino;
+            $trip['data'] = $data;
+            $trip['hora'] = $hora;
+            $trip['valor'] = $valor;
+            $trip['tipo'] = $tipo;
+            $trip['pax'] = $pax;
+            $trip['status'] = $status;
+            $trip['categoria'] = clip(ia_operador_campo($campos, 'categoria'), 40);
+            $trip['canal'] = 'painel';
+            $trip['quem'] = 'motorista';
+            $obs = clip(ia_operador_campo($campos, 'obs'), 400);
+            $trip['obs'] = $obs !== '' ? $obs : 'Criada pela IA de voz do painel.';
+            $trip['obs_tocada'] = true;
+            $db['transfers'][] = $trip;
+            sync_trip_finance($db, (int) $trip['id']);
+            if (function_exists('aviso_reservas_novas')) {
+                aviso_reservas_novas($db, [$trip]);
+            }
+            return 'Reserva #' . (int) $trip['id'] . ' criada. ' . $cliente . ', ' . br_date($data)
+                . ($hora !== '' ? ' ' . $hora : '') . ', ' . $origem
+                . ($destino !== '' ? ' → ' . $destino : '')
+                . '. Status inicial: ' . status_label($status) . '.';
+        });
+    } catch (Throwable $e) {
+        error_log('fln ia voz criar: ' . $e->getMessage());
+        return 'A reserva não foi criada. Fale de novo com os dados do formulário.';
+    }
+    return is_string($resultado) && $resultado !== '' ? $resultado : 'A reserva não foi criada.';
 }
 
 function ia_voz_normalizar(string $texto): string
@@ -1038,8 +1239,8 @@ function ia_voz_executar(string $acao, array $campos): string
 
 function ia_voz_audio(array $arquivo): array
 {
-    if (empty($_SESSION['auth']) || (($_SESSION['role'] ?? '') !== 'admin')) {
-        return ['ok' => false, 'erro' => 'Entre como administrador.'];
+    if (!eh_master()) {
+        return ['ok' => false, 'erro' => 'Só o administrador master usa a IA de voz.'];
     }
     if (!csrf_ok()) {
         return ['ok' => false, 'erro' => 'Atualize a página e tente de novo.'];
@@ -1085,33 +1286,59 @@ function ia_voz_audio(array $arquivo): array
     if (!$okTxt) {
         return ['ok' => false, 'erro' => 'Não consegui ouvir o áudio. Grave de novo, mais perto do microfone.'];
     }
-    if (ia_voz_proibido($texto)) {
-        return ['ok' => true, 'texto' => $texto, 'resposta' => ia_voz_recusa(), 'executou' => false];
-    }
-    $contexto = is_array($_SESSION['ia_voz_ctx'] ?? null) ? $_SESSION['ia_voz_ctx'] : [];
-    [$okDec, $decisao] = ia_voz_decidir($db, $texto, $contexto);
-    if (!$okDec || !is_array($decisao)) {
-        return ['ok' => true, 'texto' => $texto, 'resposta' => 'Ouvi o pedido, mas não interpretei com segurança. Nada foi feito. Fale de novo, em uma frase.', 'executou' => false];
-    }
-    $acao = trim((string) ($decisao['acao'] ?? 'nenhuma'));
-    $campos = is_array($decisao['campos'] ?? null) ? $decisao['campos'] : [];
-    $respostaModelo = trim((string) ($decisao['resposta'] ?? ''));
-    if ($acao === '' || $acao === 'nenhuma' || !array_key_exists($acao, ia_voz_acoes())) {
-        $resposta = $respostaModelo !== '' ? $respostaModelo : 'Não executei nada. Posso consultar, listar a agenda do dia ou criar uma reserva nova.';
-        if (ia_voz_proibido($resposta)) {
-            $resposta = ia_voz_recusa();
+    $modo = post('modo') === 'editar' ? 'editar' : 'criar';
+    if ($modo === 'editar') {
+        $id = (int) post('id');
+        $existe = false;
+        if ($id > 0) {
+            try {
+                $consulta = load_db(true, false, 'uma', '', '', $id);
+                $existe = ia_operador_consultar($consulta, ['id' => $id]) !== 'Reserva #' . $id . ' não encontrada.';
+            } catch (Throwable) {
+                $existe = false;
+            }
         }
+        $resposta = $id <= 0
+            ? 'Informe o número da reserva. Nada foi alterado.'
+            : ($existe
+                ? 'Reserva #' . $id . ' localizada. Não altero, não cancelo, não mudo o status e não excluo reserva que já existe.'
+                : 'Não encontrei a reserva #' . $id . '. Nada foi alterado e nada foi excluído.');
         ia_voz_lembrar($texto, $resposta);
-        return ['ok' => true, 'texto' => $texto, 'resposta' => $resposta, 'executou' => false];
+        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'editar'];
     }
-    $resumoCampos = implode(' ', array_map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '', $campos));
-    if (ia_voz_proibido($acao . ' ' . $resumoCampos)) {
+    if (ia_voz_pede_mudanca($texto)) {
         ia_voz_lembrar($texto, ia_voz_recusa());
-        return ['ok' => true, 'texto' => $texto, 'resposta' => ia_voz_recusa(), 'executou' => false];
+        return ['ok' => true, 'resposta' => ia_voz_recusa(), 'executou' => false, 'modo' => 'criar'];
     }
-    $resultado = ia_voz_executar($acao, $campos);
+    [$okExt, $ouvidos] = ia_voz_extrair($db, $texto, ia_voz_rascunho());
+    if (!$okExt) {
+        return ['ok' => true, 'resposta' => 'Ouvi o áudio, mas não fechei os dados com segurança. Nada foi criado. Grave de novo.', 'executou' => false, 'modo' => 'criar'];
+    }
+    $ouvidos = is_array($ouvidos) ? $ouvidos : [];
+    if ((string) ($ouvidos['tipo'] ?? '') === 'trajetos') {
+        $_SESSION['ia_voz_rascunho'] = [];
+        $resposta = 'Dois ou mais trajetos continuam no formulário manual. Por aqui eu crio somente ida, volta, ida e volta ou por hora. Nada foi criado.';
+        ia_voz_lembrar($texto, $resposta);
+        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar'];
+    }
+    $rascunho = ia_voz_juntar(ia_voz_rascunho(), $ouvidos);
+    $falta = ia_voz_faltando($rascunho);
+    if ($falta !== []) {
+        $_SESSION['ia_voz_rascunho'] = $rascunho;
+        $resposta = 'A reserva ainda não foi criada. Falta o mesmo dado do formulário: ' . implode(', ', $falta) . '.';
+        ia_voz_lembrar($texto, $resposta);
+        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar', 'continua' => true];
+    }
+    if (filter_var((string) ($rascunho['email'] ?? ''), FILTER_VALIDATE_EMAIL) === false) {
+        $_SESSION['ia_voz_rascunho'] = $rascunho;
+        $resposta = 'A reserva ainda não foi criada. O email precisa ser válido, como no formulário.';
+        ia_voz_lembrar($texto, $resposta);
+        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar', 'continua' => true];
+    }
+    $_SESSION['ia_voz_rascunho'] = [];
+    $resultado = ia_voz_criar_painel($rascunho);
     ia_voz_lembrar($texto, $resultado);
-    return ['ok' => true, 'texto' => $texto, 'resposta' => $resultado, 'executou' => true];
+    return ['ok' => true, 'resposta' => $resultado, 'executou' => true, 'modo' => 'criar'];
 }
 
 function ia_voz_lembrar(string $pedido, string $resposta): void
