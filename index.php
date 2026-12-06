@@ -210,6 +210,7 @@ if ((string) ($_GET['p'] ?? '') === 'aviso') {
         echo '{"ok":false}';
         exit;
     }
+    app_versao_publicar();
     session_write_close();
     $desde = (int) ($_GET['desde'] ?? 0);
     try {
@@ -849,6 +850,9 @@ if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !pre
             'p_fat' => '',
             'p_q' => '',
         ];
+    }
+    if (!empty($_SESSION['auth']) && in_array((string) ($_SESSION['role'] ?? ''), ['admin', 'motorista'], true)) {
+        app_versao_publicar();
     }
     $db = load_db(false, false, $modo, $de, $ate, $idTrip, $lista);
     if ($lista !== [] && is_array($GLOBALS['fln_lista'] ?? null)) {

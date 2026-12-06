@@ -376,9 +376,10 @@ $classe2fa = $estado2fa === 'on' ? 'ok' : ($estado2fa === 'setup' ? 'warn' : 'of
       <?php endforeach; ?>
     </ul>
   <?php endif; ?>
+  <?= app_versao_card() ?>
   <ol class="cfg-passos">
-    <li><strong>Painel administrativo, Android.</strong> Instale o <a href="assets/app/fln-painel.apk?v=7" data-apk>APK do painel</a>, versão 1.5. Ele abre direto este sistema e baixa o voucher da reserva. Se já havia um endereço antigo salvo, a versão nova troca para o painel atual. Se o Chrome pedir para instalar o site, cancele.</li>
-    <li><strong>Motorista já cadastrado.</strong> O aplicativo da operação, versão 1.6, fica na página <a href="<?= e(href('aplicativo')) ?>">Aplicativo do motorista</a>. É esse arquivo que a equipe baixa e instala por cima da versão anterior.</li>
+    <li><strong>Painel administrativo, Android.</strong> A publicação nova aparece no quadro acima. O botão baixa o aplicativo do painel uma vez. Instale por cima do que já está no celular. Se o Chrome pedir para instalar o site, cancele.</li>
+    <li><strong>Motorista já cadastrado.</strong> O mesmo quadro aparece no painel de cada motorista, com o aplicativo da operação. Quem já baixou esta publicação só vê a próxima quando ela entrar no ar.</li>
     <li><strong>iPhone.</strong> No Safari, nesta página, use Compartilhar → Adicionar à Tela de Início uma única vez. Se já existirem dois ícones, apague um e fique com o FLN Transfer.</li>
     <li><strong>Computador.</strong> No Chrome, toque em Ativar neste aparelho. Instalar aplicativo, quando aparecer, é só para o computador.</li>
     <li><strong>Teste.</strong> Feche o painel, bloqueie a tela e toque em Testar som e vibração.</li>

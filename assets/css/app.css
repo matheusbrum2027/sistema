@@ -3572,6 +3572,16 @@ html[data-theme="dark"] .chat-x {
 .mot-painel-topo {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
 }
+.app-atualizacao {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card);
+}
+.app-atualizacao strong { display: block; font-size: 14px; }
+.app-atualizacao small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.app-atualizacao form { margin: 0; }
+.app-atualizacao .btn { white-space: nowrap; }
 .mot-painel-topo strong { display: block; font-size: 18px; }
 .mot-painel-topo small { color: var(--muted); font-size: 12px; }
 .mot-painel-topo time {

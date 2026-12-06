@@ -35,6 +35,7 @@ require_once __DIR__ . '/analise.php';
 require_once __DIR__ . '/supabase.php';
 require_once __DIR__ . '/store.php';
 require_once __DIR__ . '/funcionarios.php';
+require_once __DIR__ . '/app_versao.php';
 require_once __DIR__ . '/integridade.php';
 require_once __DIR__ . '/sheets.php';
 require_once __DIR__ . '/drive.php';
@@ -1810,6 +1811,12 @@ function handle_post(): void
     $action = post('action');
     if ($action === '') {
         return;
+    }
+    if (!empty($_SESSION['auth']) && in_array((string) ($_SESSION['role'] ?? ''), ['admin', 'motorista'], true)) {
+        app_versao_publicar();
+    }
+    if ($action === 'baixar_app') {
+        app_versao_baixar();
     }
     if (in_array($action, ['criar_rastreio', 'encerrar_rastreio', 'comunicar_rastreio'], true)) {
         rastreio_post_admin();

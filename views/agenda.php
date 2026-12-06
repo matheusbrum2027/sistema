@@ -236,6 +236,7 @@ if (!$admin) {
     view_head('', 'Suas viagens. O acesso mostra somente o que foi atribuído a você.');
     echo '<section class="mot-painel" data-mot-painel aria-label="Clima e câmbio">';
     echo '<div class="mot-painel-topo"><div><strong>Olá, ' . e($primeiroNome) . '</strong><small>Painel só seu · Florianópolis</small></div><time data-mot-relogio>--:--</time></div>';
+    echo app_versao_card();
     echo '<div class="mot-painel-grade" data-mot-grade>';
     echo '<article class="mot-card mot-card-clima is-aberto"><span class="mot-card-k">Florianópolis</span><strong>…</strong><small>Clima de hoje</small></article>';
     echo '<article class="mot-card"><span class="mot-card-k">Dólar</span><strong>…</strong><small>Cotação</small></article>';

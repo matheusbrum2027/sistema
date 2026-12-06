@@ -347,6 +347,9 @@ function aviso_item_para(array $item, string $papel, int $motoristaId): bool
         $lista = array_map('intval', is_array($item['motoristas'] ?? null) ? $item['motoristas'] : []);
         return $audiencia === 'motorista' && $motoristaId > 0 && in_array($motoristaId, $lista, true);
     }
+    if ($audiencia === 'master') {
+        return function_exists('eh_master') && eh_master();
+    }
     return $audiencia !== 'motorista';
 }
 
@@ -584,6 +587,7 @@ function push_acao(array &$db, string $action): array
             'auth' => '',
             'aparelho' => 'APK · ' . push_nome_aparelho((string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Android')),
             'papel' => (($_SESSION['role'] ?? 'admin') === 'motorista') ? 'motorista' : 'admin',
+            'master' => (function_exists('eh_master') && eh_master()) ? '1' : '0',
             'motorista_id' => (($_SESSION['role'] ?? 'admin') === 'motorista') ? (int) ($_SESSION['motorista_id'] ?? 0) : 0,
             'criado_em' => date('Y-m-d H:i'),
             'desde' => (int) ($db['seq']['aviso'] ?? 1) - 1,
