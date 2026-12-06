@@ -12,6 +12,9 @@
   const btnCriar = document.getElementById('ia-voz-criar');
   const btnEditar = document.getElementById('ia-voz-editar');
   const campoEl = document.getElementById('ia-voz-campo');
+  const trava = document.getElementById('ia-voz-trava');
+  const travaTxt = document.getElementById('ia-voz-trava-txt');
+  const btnRelatorio = document.getElementById('ia-voz-relatorio');
   const filtros = [
     { chave: 'cliente', pergunta: 'Nome completo' },
     { chave: 'documento', pergunta: 'CPF/CNPJ' },
@@ -22,6 +25,13 @@
     { chave: 'destino', pergunta: 'Local de desembarque' },
     { chave: 'data', pergunta: 'Data do embarque' },
     { chave: 'status', pergunta: 'Status inicial: pendente, reserva, andamento, concluída ou no-show' },
+  ];
+  const filtrosRelatorio = [
+    { chave: 'de', pergunta: 'Data inicial do relatório' },
+    { chave: 'ate', pergunta: 'Data final do relatório' },
+    { chave: 'estado', pergunta: 'Situação: ativas, todas, pendente, reserva, andamento, concluída, no-show ou cancelada' },
+    { chave: 'motorista', pergunta: 'Motorista. Diga o nome ou todos' },
+    { chave: 'q', pergunta: 'Cliente ou número. Diga todos se não quiser filtrar' },
   ];
   let passo = 0;
   let tipoViagem = 'ida';
@@ -48,14 +58,41 @@
     msgs.scrollTop = msgs.scrollHeight;
     const id = ++digitando;
     let i = 0;
-    const passo = () => {
+    const andar = () => {
       if (id !== digitando) return;
       i += 1;
       p.textContent = texto.slice(0, i);
       msgs.scrollTop = msgs.scrollHeight;
-      if (i < texto.length) window.setTimeout(passo, 14);
+      if (i < texto.length) window.setTimeout(andar, 14);
     };
-    passo();
+    andar();
+  };
+
+  const bolhaLink = (url) => {
+    if (!url) return;
+    const a = document.createElement('a');
+    a.className = 'ia-voz-bolha ia-voz-ia';
+    a.href = url;
+    a.textContent = 'Abrir relatório';
+    msgs.appendChild(a);
+    msgs.scrollTop = msgs.scrollHeight;
+  };
+
+  const travar = (texto) => {
+    if (!trava) return;
+    if (travaTxt && texto) travaTxt.textContent = texto;
+    trava.hidden = false;
+  };
+
+  const soltar = () => {
+    if (trava) trava.hidden = true;
+  };
+
+  const pintarCampo = (id, campo, valor) => {
+    const dlg = document.getElementById('dlg-ver-' + id);
+    if (!dlg) return;
+    const campoNome = dlg.querySelector('[name="' + campo + '"]');
+    if (campoNome && 'value' in campoNome) campoNome.value = valor;
   };
 
   const obra = () => {
@@ -84,6 +121,7 @@
     reservaId = 0;
     passo = 0;
     tipoViagem = 'ida';
+    soltar();
     escolha.hidden = false;
     if (formNumero) formNumero.hidden = true;
     rodape.hidden = true;
@@ -102,14 +140,17 @@
     return lista;
   };
 
+  const listaAtual = () => (modo === 'relatorio' ? filtrosRelatorio : filtroAtual());
+
   const abrirCampo = () => {
-    const item = filtroAtual()[passo];
+    const item = listaAtual()[passo];
     if (!item) return;
     if (formNumero) formNumero.hidden = true;
     escolha.hidden = true;
     rodape.hidden = false;
     if (campoEl) campoEl.textContent = item.pergunta;
     bolha(item.pergunta);
+    if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     if (!micRecusado) comecar();
   };
 
@@ -118,6 +159,7 @@
     abrir.hidden = aberto;
     abrir.setAttribute('aria-expanded', aberto ? 'true' : 'false');
     if (!aberto) {
+      soltar();
       if (gravando && recorder && recorder.state !== 'inactive') recorder.stop();
       gravando = false;
       pararFaixa();
@@ -145,19 +187,21 @@
     const caixa = obra();
     const corpo = new FormData();
     corpo.append('csrf', csrf);
-    corpo.append('modo', modo === 'editar' ? 'editar' : 'criar');
+    corpo.append('modo', modo === 'editar' ? 'editar' : (modo === 'relatorio' ? 'relatorio' : 'criar'));
     corpo.append('id', modo === 'editar' ? String(reservaId) : '');
-    if (modo === 'criar') {
-      const item = filtroAtual()[passo];
+    if (modo === 'criar' || modo === 'relatorio') {
+      const item = listaAtual()[passo];
       corpo.append('campo', item ? item.chave : '');
-      if (item && item.chave === 'cliente') corpo.append('reiniciar', '1');
+      if (item && (item.chave === 'cliente' || item.chave === 'de')) corpo.append('reiniciar', '1');
     }
+    if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
+    if (modo === 'editar') travar('A IA está editando a reserva #' + reservaId + '. O restante não muda.');
     corpo.append('audio', blob, 'pedido.webm');
     try {
       const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin' });
       const dados = await resp.json();
       caixa.remove();
-      if (modo === 'criar' && dados.aceito && dados.continua) {
+      if ((modo === 'criar' || modo === 'relatorio') && dados.aceito && dados.continua) {
         if (dados.tipo) tipoViagem = dados.tipo;
         passo += 1;
         enviando = false;
@@ -165,7 +209,7 @@
         abrirCampo();
         return;
       }
-      if (modo === 'criar' && dados.continua && !dados.aceito) {
+      if ((modo === 'criar' || modo === 'relatorio' || modo === 'editar') && dados.continua && !dados.aceito) {
         bolha(dados.resposta || 'Grave este campo de novo.');
         rodape.hidden = false;
         enviando = false;
@@ -173,7 +217,17 @@
         comecar();
         return;
       }
+      if (modo === 'editar' && dados.aceito && dados.continua) {
+        if (dados.campo) pintarCampo(reservaId, dados.campo, dados.valor || '');
+        bolha(dados.resposta || 'Alteração feita.');
+        rodape.hidden = false;
+        if (campoEl) campoEl.textContent = 'Quer alterar mais alguma coisa? Diga o campo ou diga pronto.';
+        enviando = false;
+        mic.disabled = false;
+        return;
+      }
       bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
+      if (dados.url) bolhaLink(dados.url);
       if (dados.continua) {
         rodape.hidden = false;
       } else {
@@ -266,6 +320,7 @@
     passo = 0;
     tipoViagem = 'ida';
     if (formNumero) formNumero.hidden = true;
+    travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     abrirCampo();
   });
 
@@ -275,6 +330,14 @@
     rodape.hidden = true;
     formNumero.hidden = false;
     formNumero.querySelector('input')?.focus();
+  });
+
+  btnRelatorio?.addEventListener('click', () => {
+    modo = 'relatorio';
+    reservaId = 0;
+    passo = 0;
+    if (formNumero) formNumero.hidden = true;
+    abrirCampo();
   });
 
   formNumero?.addEventListener('submit', (ev) => {
@@ -288,9 +351,11 @@
     reservaId = id;
     formNumero.hidden = true;
     const caixa = obra();
+    travar('A IA está na reserva #' + id + '. Ela só muda o que você pedir e não exclui.');
     window.setTimeout(() => {
       caixa.remove();
       bolha('O QUE VC QUER ALTERAR?');
+      if (campoEl) campoEl.textContent = 'Diga o campo e o novo valor.';
       rodape.hidden = false;
     }, 900);
   });

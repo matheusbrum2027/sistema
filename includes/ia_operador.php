@@ -1328,6 +1328,295 @@ function ia_voz_ler_um(array $db, string $pedido, string $campo): array
     return [true, ia_voz_valor_campo($campo, $valor)];
 }
 
+function ia_voz_campos_edicao(): array
+{
+    return [
+        'cliente' => 'Nome completo',
+        'documento' => 'CPF/CNPJ',
+        'email' => 'Email',
+        'telefone' => 'Telefone',
+        'origem' => 'Local de embarque',
+        'destino' => 'Local de desembarque',
+        'data' => 'Data',
+        'hora' => 'Horário',
+        'pax' => 'Passageiros',
+        'valor' => 'Valor',
+        'obs' => 'Observação',
+        'categoria' => 'Categoria do veículo',
+    ];
+}
+
+function ia_voz_pedido_destrutivo(string $texto): bool
+{
+    $t = ia_voz_normalizar($texto);
+    if ($t === '') {
+        return false;
+    }
+    return preg_match('/\b(exclu\w*|apag\w*|delet\w*|remov\w*|cancel\w*|anula\w*|status|fatur\w*|senha|token)\b/u', $t) === 1;
+}
+
+function ia_voz_encerrar_edicao(string $texto): bool
+{
+    $t = ia_voz_normalizar($texto);
+    return $t !== '' && preg_match('/\b(pronto|somente isso|so isso|nada mais|pode parar|fechou|era isso)\b/u', $t) === 1;
+}
+
+/** @return array{0:bool,1:string,2:string} */
+function ia_voz_extrair_edicao(array $db, string $pedido): array
+{
+    $key = atendimento_openai_key($db);
+    $mapa = ia_voz_campos_edicao();
+    if ($key === '' || !function_exists('curl_init')) {
+        return [false, '', ''];
+    }
+    $linhas = [];
+    foreach ($mapa as $chave => $rotulo) {
+        $linhas[] = $chave . ' (' . $rotulo . ')';
+    }
+    $sistema = "O operador pediu para alterar UM campo de uma reserva que já existe.\n"
+        . "Responda JSON com as chaves campo e valor.\n"
+        . "campo deve ser exatamente um destes: " . implode(', ', $linhas) . ".\n"
+        . "Não exclua, não cancele, não mude status, pagamento, motorista, senha ou token.\n"
+        . "Se o pedido não for uma alteração de um desses campos, devolva campo vazio.\n"
+        . "valor é só o novo conteúdo dito. Não invente.\n"
+        . "data em YYYY-MM-DD. hora em HH:MM. Hoje é " . today()->format('Y-m-d') . ".";
+    $payload = [
+        'model' => 'gpt-4o-mini',
+        'temperature' => 0,
+        'response_format' => ['type' => 'json_object'],
+        'messages' => [
+            ['role' => 'system', 'content' => $sistema],
+            ['role' => 'user', 'content' => mb_substr($pedido, 0, 400)],
+        ],
+        'max_tokens' => 80,
+    ];
+    $ch = curl_init('https://api.openai.com/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    if (function_exists('curl_ca_nativo')) {
+        curl_ca_nativo($ch);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code < 200 || $code >= 300) {
+        return [false, '', ''];
+    }
+    $json = json_decode((string) $raw, true);
+    $txt = trim((string) ($json['choices'][0]['message']['content'] ?? ''));
+    $decisao = json_decode($txt, true);
+    if (!is_array($decisao)) {
+        return [false, '', ''];
+    }
+    $campo = (string) ($decisao['campo'] ?? '');
+    $valor = trim((string) ($decisao['valor'] ?? ''));
+    if (!isset($mapa[$campo]) || $valor === '') {
+        return [true, '', ''];
+    }
+    if ($campo === 'data' || $campo === 'hora' || $campo === 'email' || $campo === 'pax' || $campo === 'valor') {
+        $valor = ia_voz_valor_campo($campo === 'pax' || $campo === 'valor' ? $campo : $campo, $valor);
+    }
+    return [true, $campo, $valor];
+}
+
+function ia_voz_aplicar_edicao(int $id, string $campo, string $valor): string
+{
+    $mapa = ia_voz_campos_edicao();
+    if ($id <= 0 || !isset($mapa[$campo]) || $valor === '') {
+        return '';
+    }
+    try {
+        $resultado = com_db('ia_voz_editar', static function (array &$db) use ($id, $campo, $valor, $mapa): string|false {
+            foreach ($db['transfers'] as $i => $trip) {
+                if (!is_array($trip) || (int) ($trip['id'] ?? 0) !== $id) {
+                    continue;
+                }
+                $mostrado = $valor;
+                if ($campo === 'data') {
+                    $data = ia_operador_data($valor);
+                    if ($data === '') {
+                        return false;
+                    }
+                    $trip['data'] = $data;
+                    $mostrado = br_date($data);
+                } elseif ($campo === 'hora') {
+                    $hora = ia_operador_hora($valor);
+                    if ($hora === '') {
+                        return false;
+                    }
+                    $trip['hora'] = $hora;
+                    $mostrado = $hora;
+                } elseif ($campo === 'email') {
+                    $email = mb_strtolower($valor);
+                    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                        return false;
+                    }
+                    $trip['email'] = $email;
+                    $mostrado = $email;
+                } elseif ($campo === 'pax') {
+                    $pax = (int) $valor;
+                    if ($pax < 1 || $pax > 40) {
+                        return false;
+                    }
+                    $trip['pax'] = $pax;
+                    $mostrado = (string) $pax;
+                } elseif ($campo === 'valor') {
+                    $num = ia_operador_valor($valor);
+                    if ($num === null || $num < 0) {
+                        return false;
+                    }
+                    $trip['valor'] = $num;
+                    $mostrado = brl($num);
+                } else {
+                    $limite = match ($campo) {
+                        'obs' => 400,
+                        'origem', 'destino' => 180,
+                        'telefone' => 30,
+                        'documento' => 20,
+                        default => 80,
+                    };
+                    $trip[$campo] = clip($valor, $limite);
+                    $mostrado = (string) $trip[$campo];
+                }
+                $db['transfers'][$i] = $trip;
+                if ($campo === 'valor' && function_exists('sync_trip_finance')) {
+                    sync_trip_finance($db, $id);
+                }
+                return 'Alterei ' . $mapa[$campo] . ' da reserva #' . $id . ' para ' . $mostrado
+                    . '. O restante ficou como estava. Para voltar atrás, peça outra alteração ou edite na reserva.';
+            }
+            return false;
+        });
+    } catch (Throwable $e) {
+        error_log('fln ia voz editar: ' . $e->getMessage());
+        return '';
+    }
+    return is_string($resultado) ? $resultado : '';
+}
+
+function ia_voz_estado_relatorio(string $bruto): ?string
+{
+    $t = ia_voz_normalizar($bruto);
+    if ($t === '' || preg_match('/\b(ativa|ativos|nenhum|pular|tanto faz)\b/u', $t) === 1) {
+        return '';
+    }
+    if (str_contains($t, 'todas') || str_contains($t, 'todos')) {
+        return 'todas';
+    }
+    if (str_contains($t, 'no show') || str_contains($t, 'noshow') || str_contains($t, 'no-show')) {
+        return 'noshow';
+    }
+    if (str_contains($t, 'conclu')) {
+        return 'concluida';
+    }
+    if (str_contains($t, 'anda')) {
+        return 'andamento';
+    }
+    if (str_contains($t, 'reserv')) {
+        return 'reserva';
+    }
+    if (str_contains($t, 'pend')) {
+        return 'pendente';
+    }
+    if (str_contains($t, 'cancel')) {
+        return 'cancelada';
+    }
+    return null;
+}
+
+function ia_voz_motorista_relatorio(array $db, string $bruto): ?int
+{
+    $t = ia_voz_normalizar($bruto);
+    if ($t === '' || preg_match('/\b(todos|todas|nenhum|pular|tanto faz)\b/u', $t) === 1) {
+        return 0;
+    }
+    $achou = 0;
+    foreach ($db['motoristas'] ?? [] as $mot) {
+        if (!is_array($mot)) {
+            continue;
+        }
+        $nome = ia_voz_normalizar((string) ($mot['nome'] ?? ''));
+        if ($nome !== '' && (str_contains($t, $nome) || str_contains($nome, $t))) {
+            $achou = (int) ($mot['id'] ?? 0);
+            break;
+        }
+    }
+    return $achou > 0 ? $achou : null;
+}
+
+/** @return array{resposta:string,url:string} */
+function ia_voz_relatorio_falar(array $filtros): array
+{
+    $de = ia_operador_data((string) ($filtros['de'] ?? ''));
+    $ate = ia_operador_data((string) ($filtros['ate'] ?? ''));
+    if ($de === '' || $ate === '') {
+        return ['resposta' => 'Preciso da data inicial e da data final.', 'url' => ''];
+    }
+    if ($ate < $de) {
+        [$de, $ate] = [$ate, $de];
+    }
+    $estado = (string) ($filtros['estado'] ?? '');
+    $q = trim((string) ($filtros['q'] ?? ''));
+    $mot = (int) ($filtros['mot'] ?? 0);
+    try {
+        $db = load_db(true, false, 'corridas', $de, $ate);
+    } catch (Throwable) {
+        return ['resposta' => 'Não consegui montar o relatório agora.', 'url' => ''];
+    }
+    $n = 0;
+    $receita = 0.0;
+    $qLow = mb_strtolower($q);
+    foreach ($db['transfers'] ?? [] as $trip) {
+        if (!is_array($trip)) {
+            continue;
+        }
+        $data = (string) ($trip['data'] ?? '');
+        if ($data < $de || $data > $ate) {
+            continue;
+        }
+        $status = (string) ($trip['status'] ?? '');
+        if ($estado === '') {
+            if ($status === 'cancelada') {
+                continue;
+            }
+        } elseif ($estado !== 'todas' && $status !== $estado) {
+            continue;
+        }
+        if ($mot > 0 && (int) ($trip['motorista_id'] ?? 0) !== $mot) {
+            continue;
+        }
+        if ($qLow !== '') {
+            $blob = mb_strtolower((string) ($trip['cliente'] ?? '') . ' ' . (string) ($trip['id'] ?? ''));
+            if (!str_contains($blob, $qLow)) {
+                continue;
+            }
+        }
+        $n++;
+        $receita += (float) ($trip['valor'] ?? 0);
+    }
+    $url = 'index.php?p=relatorios&de=' . rawurlencode($de)
+        . '&ate=' . rawurlencode($ate)
+        . '&mot=' . $mot
+        . '&estado=' . rawurlencode($estado)
+        . '&q=' . rawurlencode($q);
+    $quem = $mot > 0 ? ' O filtro de motorista foi aplicado.' : ' Com todos os motoristas.';
+    return [
+        'resposta' => 'Relatório de ' . br_date($de) . ' até ' . br_date($ate) . '. '
+            . $n . ' reservas, receita ' . brl($receita) . '.' . $quem
+            . ' Nada foi alterado. O PDF abre no relatório.',
+        'url' => $url,
+    ];
+}
+
 function ia_voz_audio(array $arquivo): array
 {
     if (!eh_master()) {
@@ -1377,25 +1666,104 @@ function ia_voz_audio(array $arquivo): array
     if (!$okTxt) {
         return ['ok' => false, 'erro' => 'Não consegui ouvir o áudio. Grave de novo, mais perto do microfone.'];
     }
-    $modo = post('modo') === 'editar' ? 'editar' : 'criar';
+    $modoPost = (string) post('modo');
+    $modo = in_array($modoPost, ['editar', 'relatorio'], true) ? $modoPost : 'criar';
     if ($modo === 'editar') {
         $id = (int) post('id');
-        $existe = false;
-        if ($id > 0) {
-            try {
-                $consulta = load_db(true, false, 'uma', '', '', $id);
-                $existe = ia_operador_consultar($consulta, ['id' => $id]) !== 'Reserva #' . $id . ' não encontrada.';
-            } catch (Throwable) {
-                $existe = false;
-            }
+        if ($id <= 0) {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Informe o número da reserva. Nada foi alterado.'];
         }
-        $resposta = $id <= 0
-            ? 'Informe o número da reserva. Nada foi alterado.'
-            : ($existe
-                ? 'Reserva #' . $id . ' localizada. Não altero, não cancelo, não mudo o status e não excluo reserva que já existe.'
-                : 'Não encontrei a reserva #' . $id . '. Nada foi alterado e nada foi excluído.');
-        ia_voz_lembrar($texto, $resposta);
-        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'editar'];
+        if (ia_voz_pedido_destrutivo($texto)) {
+            $recusa = 'Não excluo, não cancelo e não mudo status, pagamento ou motorista. Diga só o campo que deve mudar.';
+            ia_voz_lembrar($texto, $recusa);
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => $recusa];
+        }
+        if (ia_voz_encerrar_edicao($texto)) {
+            $fim = 'Pronto. A reserva #' . $id . ' ficou com as alterações pedidas. Para desfazer, peça outra edição ou altere na reserva.';
+            ia_voz_lembrar($texto, $fim);
+            return ['ok' => true, 'aceito' => true, 'continua' => false, 'modo' => 'editar', 'resposta' => $fim];
+        }
+        $existe = false;
+        try {
+            $consulta = load_db(true, false, 'uma', '', '', $id);
+            $existe = ia_operador_consultar($consulta, ['id' => $id]) !== 'Reserva #' . $id . ' não encontrada.';
+        } catch (Throwable) {
+            $existe = false;
+        }
+        if (!$existe) {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Não encontrei a reserva #' . $id . '. Nada foi alterado e nada foi excluído.'];
+        }
+        [$okEd, $campoEd, $valorEd] = ia_voz_extrair_edicao($db, $texto);
+        if (!$okEd || $campoEd === '' || $valorEd === '') {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Não fechei o que deve mudar. Diga o campo e o novo valor. Nada foi alterado.'];
+        }
+        $resultado = ia_voz_aplicar_edicao($id, $campoEd, $valorEd);
+        if ($resultado === '') {
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'editar', 'resposta' => 'Não apliquei a alteração. A reserva #' . $id . ' continua igual.'];
+        }
+        ia_voz_lembrar($texto, $resultado);
+        return [
+            'ok' => true,
+            'aceito' => true,
+            'continua' => true,
+            'modo' => 'editar',
+            'executou' => true,
+            'campo' => $campoEd,
+            'valor' => $valorEd,
+            'id' => $id,
+            'resposta' => $resultado,
+        ];
+    }
+    if ($modo === 'relatorio') {
+        $campoRel = (string) post('campo');
+        $permitidosRel = ['de', 'ate', 'estado', 'motorista', 'q'];
+        if (!in_array($campoRel, $permitidosRel, true)) {
+            return ['ok' => false, 'erro' => 'Grave o filtro pedido.', 'continua' => true, 'modo' => 'relatorio'];
+        }
+        $pacote = $_SESSION['ia_voz_relatorio'] ?? [];
+        if (!is_array($pacote) || ($campoRel === 'de' && post('reiniciar') === '1')) {
+            $pacote = [];
+        }
+        if ($campoRel === 'de' || $campoRel === 'ate') {
+            [$okData, $dataRel] = ia_voz_ler_um($db, $texto, 'data');
+            if (!$okData || $dataRel === '') {
+                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não fechei a data. Diga o dia de novo.'];
+            }
+            $pacote[$campoRel] = $dataRel;
+            $_SESSION['ia_voz_relatorio'] = $pacote;
+            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
+        }
+        if ($campoRel === 'estado') {
+            $estadoRel = ia_voz_estado_relatorio($texto);
+            if ($estadoRel === null) {
+                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Diga ativas, todas, pendente, reserva, andamento, concluída, no-show ou cancelada.'];
+            }
+            $pacote['estado'] = $estadoRel;
+            $_SESSION['ia_voz_relatorio'] = $pacote;
+            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
+        }
+        if ($campoRel === 'motorista') {
+            $motRel = ia_voz_motorista_relatorio($db, $texto);
+            if ($motRel === null) {
+                return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'resposta' => 'Não achei esse motorista. Diga o nome de novo ou diga todos.'];
+            }
+            $pacote['mot'] = $motRel;
+            $_SESSION['ia_voz_relatorio'] = $pacote;
+            return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'relatorio'];
+        }
+        $qRel = ia_voz_normalizar($texto);
+        $pacote['q'] = ($qRel === '' || preg_match('/\b(todos|todas|nenhum|pular|tanto faz)\b/u', $qRel) === 1) ? '' : trim($texto);
+        $_SESSION['ia_voz_relatorio'] = [];
+        $falado = ia_voz_relatorio_falar($pacote);
+        ia_voz_lembrar($texto, (string) $falado['resposta']);
+        return [
+            'ok' => true,
+            'aceito' => true,
+            'continua' => false,
+            'modo' => 'relatorio',
+            'resposta' => (string) $falado['resposta'],
+            'url' => (string) $falado['url'],
+        ];
     }
     $permitidos = ['cliente', 'documento', 'email', 'telefone', 'tipo', 'origem', 'destino', 'data', 'status'];
     $campo = (string) post('campo');

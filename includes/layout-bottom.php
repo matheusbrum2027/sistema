@@ -232,6 +232,12 @@ declare(strict_types=1);
   </section>
 </aside>
 <?php if (!empty($db['settings']['ia_voz_ativa']) && eh_master()): ?>
+<div class="ia-voz-trava" id="ia-voz-trava" hidden>
+  <div>
+    <strong>A IA está no painel</strong>
+    <p id="ia-voz-trava-txt">O painel fica parado enquanto ela cria ou edita. Ela não exclui nada.</p>
+  </div>
+</div>
 <button class="ia-voz-fab" type="button" id="ia-voz-abrir" aria-controls="ia-voz-painel" aria-expanded="false" title="IA de transporte executivo">
   <img src="assets/img/ia-executivo.png" alt="" width="72" height="72">
 </button>
@@ -240,7 +246,7 @@ declare(strict_types=1);
     <img src="assets/img/ia-executivo.png" alt="" width="42" height="42">
     <div>
       <strong>IA de transporte executivo</strong>
-      <small>Só o admin master. Não exclui e não edita.</small>
+      <small>Reservas e relatório. Não exclui nada.</small>
     </div>
     <button class="ia-voz-x" type="button" id="ia-voz-fechar" aria-label="Fechar">×</button>
   </header>
@@ -248,6 +254,7 @@ declare(strict_types=1);
   <div class="ia-voz-escolha" id="ia-voz-escolha">
     <button type="button" id="ia-voz-criar">CRIAR RESERVA</button>
     <button type="button" id="ia-voz-editar">EDITAR RESERVA</button>
+    <button type="button" id="ia-voz-relatorio">GERAR RELATÓRIO</button>
   </div>
   <form class="ia-voz-numero" id="ia-voz-numero" hidden>
     <label>Número da reserva
@@ -264,7 +271,7 @@ declare(strict_types=1);
     <p class="ia-voz-aviso" id="ia-voz-aviso">O áudio segue direto. A transcrição não aparece no chat.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=5"></script>
+<script src="assets/js/ia-voz.js?v=6"></script>
 <?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
