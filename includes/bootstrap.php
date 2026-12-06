@@ -795,6 +795,11 @@ function normalize_db(array $db): array
     if (!isset($db['inbox']) || !is_array($db['inbox'])) {
         $db['inbox'] = [];
     }
+    if (!isset($db['mot_solic']) || !is_array($db['mot_solic'])) {
+        $db['mot_solic'] = [];
+    } else {
+        $db['mot_solic'] = array_values(array_filter($db['mot_solic'], 'is_array'));
+    }
     if (!isset($db['veiculos']) || !is_array($db['veiculos'])) {
         $db['veiculos'] = [];
     }
@@ -805,6 +810,13 @@ function normalize_db(array $db): array
     }
     if (!isset($db['seq']['aviso'])) {
         $db['seq']['aviso'] = 1;
+    }
+    if (!isset($db['seq']['mot_solic'])) {
+        $maiorSolic = 0;
+        foreach ($db['mot_solic'] as $solic) {
+            $maiorSolic = max($maiorSolic, (int) ($solic['id'] ?? 0));
+        }
+        $db['seq']['mot_solic'] = $maiorSolic + 1;
     }
     if (!isset($db['notas']) || !is_array($db['notas'])) {
         $db['notas'] = [];

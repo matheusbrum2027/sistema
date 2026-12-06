@@ -2,9 +2,14 @@
 declare(strict_types=1);
 defined('APP') || exit;
 $q = trim((string) ($_GET['q'] ?? ''));
-$rows = array_values(array_filter($db['mot_solic'], static fn(array $r): bool => ($r['status'] ?? '') === 'nova'));
+$lista = is_array($db['mot_solic'] ?? null) ? $db['mot_solic'] : [];
+$rows = array_values(array_filter($lista, static fn (mixed $r): bool => is_array($r) && (string) ($r['status'] ?? '') === 'nova'));
 if ($q !== '') {
-    $rows = array_values(array_filter($rows, static fn(array $r): bool => str_contains(mb_strtolower($r['nome'] . ' ' . $r['telefone'] . ' ' . ($r['email'] ?? '') . ' ' . ($r['veiculo_placa'] ?? '')), mb_strtolower($q))));
+    $busca = mb_strtolower($q);
+    $rows = array_values(array_filter($rows, static function (array $r) use ($busca): bool {
+        $texto = mb_strtolower((string) ($r['nome'] ?? '') . ' ' . (string) ($r['telefone'] ?? '') . ' ' . (string) ($r['email'] ?? '') . ' ' . (string) ($r['veiculo_placa'] ?? ''));
+        return str_contains($texto, $busca);
+    }));
 }
 $parceriaLabel = static fn(string $p): string => match ($p) {
     'terceirizado' => 'Terceirizado',
