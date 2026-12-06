@@ -1959,6 +1959,25 @@ html[data-theme="dark"] .zoom-row:hover,
 html[data-theme="dark"] .icon-btn:hover,
 html[data-theme="dark"] .range a:hover,
 html[data-theme="dark"] tr:hover td { background: #2c3442; color: var(--ink); }
+html[data-theme="dark"] .table-reservas tbody tr:hover td { background: #232a36; color: inherit; }
+html[data-theme="dark"] .table-reservas tbody tr:hover td .btn {
+  background: #141820;
+  color: var(--ink);
+}
+html[data-theme="dark"] .table-reservas tbody tr:hover td .btn:hover {
+  background: #323b4c;
+  color: var(--ink);
+}
+html[data-theme="dark"] .table-reservas tbody tr:hover td .btn-primary:hover {
+  background: #ff8a3d;
+  color: #fff;
+  border-color: #ff8a3d;
+}
+html[data-theme="dark"] .table-reservas tbody tr:hover td .btn-danger:hover {
+  color: #ffd0cb;
+  background: #3d2220;
+  border-color: #7a403c;
+}
 html[data-theme="dark"] .pro-tabela tr:hover > td { background: transparent; color: var(--ink); }
 html[data-theme="dark"] .pro-tabela .pro-painel:hover > td { background: var(--bg); }
 html[data-theme="dark"] .pro-painel:hover .pro-lista td,
