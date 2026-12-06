@@ -11,6 +11,20 @@
   const aviso = document.getElementById('ia-voz-aviso');
   const btnCriar = document.getElementById('ia-voz-criar');
   const btnEditar = document.getElementById('ia-voz-editar');
+  const campoEl = document.getElementById('ia-voz-campo');
+  const filtros = [
+    { chave: 'cliente', pergunta: 'Nome completo' },
+    { chave: 'documento', pergunta: 'CPF/CNPJ' },
+    { chave: 'email', pergunta: 'Email' },
+    { chave: 'telefone', pergunta: 'Telefone' },
+    { chave: 'tipo', pergunta: 'Tipo de viagem: somente ida, ida e volta, volta ou por hora' },
+    { chave: 'origem', pergunta: 'Local de embarque' },
+    { chave: 'destino', pergunta: 'Local de desembarque' },
+    { chave: 'data', pergunta: 'Data do embarque' },
+    { chave: 'status', pergunta: 'Status inicial: pendente, reserva, andamento, concluída ou no-show' },
+  ];
+  let passo = 0;
+  let tipoViagem = 'ida';
   if (!abrir || !painel || !mic || !msgs || !escolha || !rodape) return;
 
   const csrf = document.querySelector('meta[name="csrf"]')?.getAttribute('content') || '';
@@ -67,10 +81,35 @@
   const mostrarEscolha = () => {
     modo = '';
     reservaId = 0;
+    passo = 0;
+    tipoViagem = 'ida';
     escolha.hidden = false;
-    formNumero.hidden = true;
+    if (formNumero) formNumero.hidden = true;
     rodape.hidden = true;
     if (micTxt) micTxt.textContent = 'Gravar';
+  };
+
+  const filtroAtual = () => {
+    const lista = filtros.filter((item) => !(tipoViagem === 'hora' && item.chave === 'destino'));
+    if (tipoViagem === 'hora') {
+      return lista.map((item) => {
+        if (item.chave === 'origem') return { ...item, pergunta: 'Endereço de início' };
+        if (item.chave === 'data') return { ...item, pergunta: 'Data' };
+        return item;
+      });
+    }
+    return lista;
+  };
+
+  const abrirCampo = () => {
+    const item = filtroAtual()[passo];
+    if (!item) return;
+    if (formNumero) formNumero.hidden = true;
+    escolha.hidden = true;
+    rodape.hidden = false;
+    if (campoEl) campoEl.textContent = item.pergunta;
+    bolha(item.pergunta);
+    comecar();
   };
 
   const setAberto = (aberto) => {
@@ -106,12 +145,33 @@
     const corpo = new FormData();
     corpo.append('csrf', csrf);
     corpo.append('modo', modo === 'editar' ? 'editar' : 'criar');
-    corpo.append('id', String(reservaId));
+    corpo.append('id', modo === 'editar' ? String(reservaId) : '');
+    if (modo === 'criar') {
+      const item = filtroAtual()[passo];
+      corpo.append('campo', item ? item.chave : '');
+      if (item && item.chave === 'cliente') corpo.append('reiniciar', '1');
+    }
     corpo.append('audio', blob, 'pedido.webm');
     try {
       const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin' });
       const dados = await resp.json();
       caixa.remove();
+      if (modo === 'criar' && dados.aceito && dados.continua) {
+        if (dados.tipo) tipoViagem = dados.tipo;
+        passo += 1;
+        enviando = false;
+        mic.disabled = false;
+        abrirCampo();
+        return;
+      }
+      if (modo === 'criar' && dados.continua && !dados.aceito) {
+        bolha(dados.resposta || 'Grave este campo de novo.');
+        rodape.hidden = false;
+        enviando = false;
+        mic.disabled = false;
+        comecar();
+        return;
+      }
       bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
       if (dados.continua) {
         rodape.hidden = false;
@@ -196,10 +256,10 @@
   btnCriar?.addEventListener('click', () => {
     modo = 'criar';
     reservaId = 0;
-    escolha.hidden = true;
-    formNumero.hidden = true;
-    rodape.hidden = false;
-    comecar();
+    passo = 0;
+    tipoViagem = 'ida';
+    if (formNumero) formNumero.hidden = true;
+    abrirCampo();
   });
 
   btnEditar?.addEventListener('click', () => {

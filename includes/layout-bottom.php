@@ -256,6 +256,7 @@ declare(strict_types=1);
     <button type="submit">Continuar</button>
   </form>
   <div class="ia-voz-rodape" id="ia-voz-rodape" hidden>
+    <p class="ia-voz-campo" id="ia-voz-campo"></p>
     <button class="ia-voz-mic" type="button" id="ia-voz-mic" aria-pressed="false">
       <span class="ia-voz-mic-anel" aria-hidden="true"></span>
       <span id="ia-voz-mic-txt">Gravar</span>
@@ -263,7 +264,7 @@ declare(strict_types=1);
     <p class="ia-voz-aviso" id="ia-voz-aviso">O áudio segue direto. A transcrição não aparece no chat.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=3"></script>
+<script src="assets/js/ia-voz.js?v=4"></script>
 <?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>

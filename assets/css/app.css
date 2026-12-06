@@ -2699,7 +2699,11 @@ html[data-theme="dark"] .dock-aba:focus-visible .dock-ico .ico { color: #fff; st
   from { opacity: .9; transform: scale(1); }
   to { opacity: 0; transform: scale(1.06); }
 }
+.ia-voz-campo { margin: 0 0 8px; color: #ffb07a; font-size: 13px; font-weight: 750; }
 .ia-voz-aviso { margin: 8px 0 0; color: #98a0ad; font-size: 11px; line-height: 1.35; }
+.ia-voz-escolha[hidden],
+.ia-voz-numero[hidden],
+.ia-voz-rodape[hidden] { display: none !important; }
 .ia-voz-escolha, .ia-voz-numero {
   display: flex;
   gap: 8px;

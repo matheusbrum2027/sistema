@@ -1237,6 +1237,97 @@ function ia_voz_executar(string $acao, array $campos): string
     }
 }
 
+function ia_voz_valor_campo(string $campo, string $bruto): string
+{
+    $bruto = trim($bruto);
+    if ($bruto === '') {
+        return '';
+    }
+    if ($campo === 'data') {
+        return ia_operador_data($bruto);
+    }
+    if ($campo === 'email') {
+        $email = mb_strtolower($bruto);
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : '';
+    }
+    if ($campo === 'tipo') {
+        $t = ia_voz_normalizar($bruto);
+        return match (true) {
+            str_contains($t, 'hora') => 'hora',
+            str_contains($t, 'ida') && str_contains($t, 'volta') => 'ida_volta',
+            $t === 'volta' || str_contains($t, 'somente volta') => 'volta',
+            str_contains($t, 'ida') => 'ida',
+            in_array($t, ['ida', 'volta', 'ida_volta', 'hora'], true) => $t,
+            default => '',
+        };
+    }
+    if ($campo === 'status') {
+        $status = ia_operador_status_normal($bruto);
+        return in_array($status, ['pendente', 'reserva', 'andamento', 'concluida', 'noshow'], true) ? $status : '';
+    }
+    return $bruto;
+}
+
+function ia_voz_ler_um(array $db, string $pedido, string $campo): array
+{
+    $key = atendimento_openai_key($db);
+    $rotulos = [
+        'cliente' => 'Nome completo',
+        'documento' => 'CPF/CNPJ',
+        'email' => 'Email',
+        'telefone' => 'Telefone',
+        'tipo' => 'Tipo de viagem',
+        'origem' => 'Local de embarque',
+        'destino' => 'Local de desembarque',
+        'data' => 'Data do embarque',
+        'status' => 'Status inicial',
+    ];
+    if ($key === '' || !isset($rotulos[$campo]) || !function_exists('curl_init')) {
+        return [false, ''];
+    }
+    $sistema = "Extraia somente o campo " . $campo . " (" . $rotulos[$campo] . ") de uma reserva nova.\n"
+        . "Responda JSON com a chave valor. Não invente. Não devolva outros campos.\n"
+        . "tipo deve ser ida, volta, ida_volta ou hora.\n"
+        . "status deve ser pendente, reserva, andamento, concluida ou noshow.\n"
+        . "data deve ser YYYY-MM-DD. Hoje é " . today()->format('Y-m-d') . ".";
+    $payload = [
+        'model' => 'gpt-4o-mini',
+        'temperature' => 0,
+        'response_format' => ['type' => 'json_object'],
+        'messages' => [
+            ['role' => 'system', 'content' => $sistema],
+            ['role' => 'user', 'content' => mb_substr($pedido, 0, 400)],
+        ],
+        'max_tokens' => 80,
+    ];
+    $ch = curl_init('https://api.openai.com/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    if (function_exists('curl_ca_nativo')) {
+        curl_ca_nativo($ch);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code < 200 || $code >= 300) {
+        return [false, ''];
+    }
+    $json = json_decode((string) $raw, true);
+    $txt = trim((string) ($json['choices'][0]['message']['content'] ?? ''));
+    $decisao = json_decode($txt, true);
+    $valor = trim((string) (is_array($decisao) ? ($decisao['valor'] ?? '') : ''));
+    return [true, ia_voz_valor_campo($campo, $valor)];
+}
+
 function ia_voz_audio(array $arquivo): array
 {
     if (!eh_master()) {
@@ -1306,39 +1397,30 @@ function ia_voz_audio(array $arquivo): array
         ia_voz_lembrar($texto, $resposta);
         return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'editar'];
     }
-    if (ia_voz_pede_mudanca($texto)) {
-        ia_voz_lembrar($texto, ia_voz_recusa());
-        return ['ok' => true, 'resposta' => ia_voz_recusa(), 'executou' => false, 'modo' => 'criar'];
+    $permitidos = ['cliente', 'documento', 'email', 'telefone', 'tipo', 'origem', 'destino', 'data', 'status'];
+    $campo = (string) post('campo');
+    if (!in_array($campo, $permitidos, true)) {
+        return ['ok' => false, 'erro' => 'Grave o campo pedido pelo formulário.', 'continua' => true, 'modo' => 'criar'];
     }
-    [$okExt, $ouvidos] = ia_voz_extrair($db, $texto, ia_voz_rascunho());
-    if (!$okExt) {
-        return ['ok' => true, 'resposta' => 'Ouvi o áudio, mas não fechei os dados com segurança. Nada foi criado. Grave de novo.', 'executou' => false, 'modo' => 'criar'];
-    }
-    $ouvidos = is_array($ouvidos) ? $ouvidos : [];
-    if ((string) ($ouvidos['tipo'] ?? '') === 'trajetos') {
+    if ($campo === 'cliente' && post('reiniciar') === '1') {
         $_SESSION['ia_voz_rascunho'] = [];
-        $resposta = 'Dois ou mais trajetos continuam no formulário manual. Por aqui eu crio somente ida, volta, ida e volta ou por hora. Nada foi criado.';
-        ia_voz_lembrar($texto, $resposta);
-        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar'];
     }
-    $rascunho = ia_voz_juntar(ia_voz_rascunho(), $ouvidos);
-    $falta = ia_voz_faltando($rascunho);
-    if ($falta !== []) {
-        $_SESSION['ia_voz_rascunho'] = $rascunho;
-        $resposta = 'A reserva ainda não foi criada. Falta o mesmo dado do formulário: ' . implode(', ', $falta) . '.';
-        ia_voz_lembrar($texto, $resposta);
-        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar', 'continua' => true];
+    if ($campo === 'status' && ia_voz_normalizar($texto) !== '' && str_contains(ia_voz_normalizar($texto), 'cancel')) {
+        return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'criar', 'resposta' => 'O status inicial não pode ser cancelada. Diga pendente, reserva, andamento, concluída ou no-show.'];
     }
-    if (filter_var((string) ($rascunho['email'] ?? ''), FILTER_VALIDATE_EMAIL) === false) {
-        $_SESSION['ia_voz_rascunho'] = $rascunho;
-        $resposta = 'A reserva ainda não foi criada. O email precisa ser válido, como no formulário.';
-        ia_voz_lembrar($texto, $resposta);
-        return ['ok' => true, 'resposta' => $resposta, 'executou' => false, 'modo' => 'criar', 'continua' => true];
+    [$okUm, $valor] = ia_voz_ler_um($db, $texto, $campo);
+    if (!$okUm || $valor === '') {
+        return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'criar', 'resposta' => 'Não fechei este campo. Grave de novo.'];
+    }
+    $rascunho = ia_voz_juntar(ia_voz_rascunho(), [$campo => $valor]);
+    $_SESSION['ia_voz_rascunho'] = $rascunho;
+    if ($campo !== 'status' || ia_voz_faltando($rascunho) !== []) {
+        return ['ok' => true, 'aceito' => true, 'continua' => true, 'modo' => 'criar', 'tipo' => (string) ($rascunho['tipo'] ?? 'ida')];
     }
     $_SESSION['ia_voz_rascunho'] = [];
     $resultado = ia_voz_criar_painel($rascunho);
     ia_voz_lembrar($texto, $resultado);
-    return ['ok' => true, 'resposta' => $resultado, 'executou' => true, 'modo' => 'criar'];
+    return ['ok' => true, 'aceito' => true, 'resposta' => $resultado, 'executou' => true, 'modo' => 'criar'];
 }
 
 function ia_voz_lembrar(string $pedido, string $resposta): void
