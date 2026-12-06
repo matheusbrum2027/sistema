@@ -212,12 +212,8 @@ $nAtivos = count($ativos);
       <label class="field">
         Reserva
         <input type="search" id="ras-busca" placeholder="Buscar por nome, número ou local" autocomplete="off"<?= $itens === [] ? ' disabled' : '' ?>>
-        <select name="reserva" id="ras-reserva" required>
-          <option value="">Selecione uma reserva</option>
-          <?php foreach ($itens as $item): ?>
-            <option value="<?= (int) $item['id'] ?>"><?= e((string) $item['rotulo']) ?></option>
-          <?php endforeach; ?>
-        </select>
+        <input type="hidden" name="reserva" id="ras-reserva" value="">
+        <div id="ras-lista" class="ras-lista" role="listbox" aria-label="Selecione uma reserva"></div>
       </label>
       <p class="ras-dica">A reserva é obrigatória. A lista traz só viagens com data e hora ainda por ocorrer.</p>
       <?php if ($itens === []): ?>
@@ -342,14 +338,33 @@ $nAtivos = count($ativos);
       if (reserva.value) preencher();
     });
   });
-  reserva.addEventListener('change', preencher);
+  const lista = document.getElementById('ras-lista');
+  const marcar = (id) => {
+    reserva.value = id;
+    lista?.querySelectorAll('button').forEach((botao) => {
+      const on = botao.dataset.id === id;
+      botao.classList.toggle('is-on', on);
+      botao.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    preencher();
+  };
+  if (lista) {
+    itens.forEach((item) => {
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.dataset.id = String(item.id);
+      botao.textContent = item.rotulo || ('#' + item.id);
+      botao.setAttribute('role', 'option');
+      botao.addEventListener('click', () => marcar(String(item.id)));
+      lista.appendChild(botao);
+    });
+  }
   if (busca) {
     busca.addEventListener('input', () => {
       const q = busca.value.trim().toLocaleLowerCase('pt-BR');
-      [...reserva.options].forEach((opcao, indice) => {
-        if (indice === 0) return;
-        const cabe = q === '' || opcao.textContent.toLocaleLowerCase('pt-BR').includes(q);
-        opcao.hidden = !cabe;
+      lista?.querySelectorAll('button').forEach((botao) => {
+        const cabe = q === '' || (botao.textContent || '').toLocaleLowerCase('pt-BR').includes(q);
+        botao.hidden = !cabe;
       });
     });
   }
@@ -357,7 +372,7 @@ $nAtivos = count($ativos);
     form.addEventListener('submit', (evento) => {
       if (!reserva.value) {
         evento.preventDefault();
-        reserva.focus();
+        busca?.focus();
       }
     });
   }
