@@ -253,7 +253,8 @@
         rodape.hidden = false;
         enviando = false;
         mic.disabled = false;
-        comecar();
+        if (micTxt) micTxt.textContent = 'Gravar';
+        if (aviso) aviso.textContent = 'Toque em Gravar e fale de novo.';
         return;
       }
       if (modo === 'editar' && dados.aceito && dados.continua) {

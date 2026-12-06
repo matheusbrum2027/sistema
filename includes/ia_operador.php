@@ -523,9 +523,51 @@ function ia_operador_campo(array $campos, string $chave): string
     return trim((string) ($campos[$chave] ?? ''));
 }
 
+function ia_voz_extenso_ate_99(int $n): string
+{
+    $unidades = ['', 'um', 'dois', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    $dezenas = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+    if ($n < 20) {
+        return $unidades[$n] ?? '';
+    }
+    $dezena = intdiv($n, 10);
+    $unidade = $n % 10;
+    $base = $dezenas[$dezena] ?? '';
+    return $unidade === 0 ? $base : $base . ' e ' . $unidades[$unidade];
+}
+
+function ia_voz_com_numeros(string $norm): string
+{
+    $norm = preg_replace('/\b2[\s.]0(\d{2})\b/u', '20$1', $norm) ?? $norm;
+    $anos = [];
+    for ($ano = 2000; $ano <= 2036; $ano++) {
+        $resto = $ano - 2000;
+        $fala = $resto === 0 ? 'dois mil' : 'dois mil e ' . ia_voz_extenso_ate_99($resto);
+        $anos[$fala] = (string) $ano;
+    }
+    uksort($anos, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+    foreach ($anos as $fala => $num) {
+        $norm = str_replace($fala, $num, $norm);
+    }
+    $dias = [
+        'trinta e um' => '31', 'trinta' => '30',
+        'vinte e nove' => '29', 'vinte e oito' => '28', 'vinte e sete' => '27', 'vinte e seis' => '26',
+        'vinte e cinco' => '25', 'vinte e quatro' => '24', 'vinte e tres' => '23', 'vinte e dois' => '22', 'vinte e um' => '21',
+        'vinte' => '20', 'dezenove' => '19', 'dezoito' => '18', 'dezessete' => '17', 'dezesseis' => '16',
+        'quinze' => '15', 'catorze' => '14', 'quatorze' => '14', 'treze' => '13', 'doze' => '12', 'onze' => '11',
+        'dez' => '10', 'nove' => '9', 'oito' => '8', 'sete' => '7', 'seis' => '6', 'cinco' => '5',
+        'quatro' => '4', 'tres' => '3', 'dois' => '2', 'duas' => '2', 'um' => '1', 'uma' => '1',
+    ];
+    foreach ($dias as $fala => $num) {
+        $norm = preg_replace('/\b' . preg_quote($fala, '/') . '\b/u', $num, $norm) ?? $norm;
+    }
+    return $norm;
+}
+
 function ia_voz_datas_na_frase(string $texto): array
 {
     $norm = function_exists('ia_voz_normalizar') ? ia_voz_normalizar($texto) : mb_strtolower(trim($texto));
+    $norm = ia_voz_com_numeros($norm);
     $meses = [
         'janeiro' => 1, 'fevereiro' => 2, 'marco' => 3, 'abril' => 4,
         'maio' => 5, 'junho' => 6, 'julho' => 7, 'agosto' => 8,
@@ -593,6 +635,61 @@ function ia_voz_periodo_na_frase(string $texto): array
         return ['de' => $datas[0], 'ate' => ''];
     }
     return ['de' => '', 'ate' => ''];
+}
+
+/** @return array{de:string,ate:string} */
+function ia_voz_periodo_modelo(array $db, string $texto): array
+{
+    $vazio = ['de' => '', 'ate' => ''];
+    $key = atendimento_openai_key($db);
+    if ($key === '' || !function_exists('curl_init') || trim($texto) === '') {
+        return $vazio;
+    }
+    $sistema = "Extraia o período dito em português. Responda JSON com as chaves de e ate, em YYYY-MM-DD.\n"
+        . "seis de agosto de dois mil e vinte e seis é 2026-08-06. dez de agosto de dois mil e vinte e seis é 2026-08-10.\n"
+        . "Se a frase tiver as duas datas, preencha as duas. Se tiver uma, preencha de e deixe ate vazio. Se não tiver data, as duas vazias.\n"
+        . "Não invente data que a pessoa não falou.";
+    $payload = [
+        'model' => ia_voz_modelo($db),
+        'temperature' => 0,
+        'response_format' => ['type' => 'json_object'],
+        'messages' => [
+            ['role' => 'system', 'content' => $sistema],
+            ['role' => 'user', 'content' => mb_substr($texto, 0, 800)],
+        ],
+        'max_tokens' => 80,
+    ];
+    $ch = curl_init('https://api.openai.com/v1/chat/completions');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $key,
+        ],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 8,
+    ]);
+    if (function_exists('curl_ca_nativo')) {
+        curl_ca_nativo($ch);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code < 200 || $code >= 300) {
+        return $vazio;
+    }
+    $json = json_decode((string) $raw, true);
+    $txt = trim((string) ($json['choices'][0]['message']['content'] ?? ''));
+    $dec = json_decode($txt, true);
+    if (!is_array($dec)) {
+        return $vazio;
+    }
+    return [
+        'de' => ia_operador_data((string) ($dec['de'] ?? '')),
+        'ate' => ia_operador_data((string) ($dec['ate'] ?? '')),
+    ];
 }
 
 function ia_operador_data(string $bruto): string
@@ -1171,7 +1268,8 @@ function ia_voz_transcrever_modelo(string $key, string $path, string $mime, stri
         CURLOPT_POSTFIELDS => [
             'model' => $modelo,
             'language' => 'pt',
-            'prompt' => 'Transfer executivo. Datas faladas, como 6 de agosto de 2026 até 10 de agosto de 2026. Reserva, embarque, desembarque, relatório.',
+            'response_format' => 'json',
+            'prompt' => 'Português do Brasil. Reserva, embarque, desembarque, relatório, cliente.',
             'file' => new CURLFile($path, $mime, 'pedido.webm'),
         ],
         CURLOPT_RETURNTRANSFER => true,
@@ -1188,7 +1286,7 @@ function ia_voz_transcrever_modelo(string $key, string $path, string $mime, stri
         return [false, ''];
     }
     $json = json_decode((string) $raw, true);
-    $texto = trim((string) ($json['text'] ?? ''));
+    $texto = is_array($json) ? trim((string) ($json['text'] ?? '')) : trim((string) $raw);
     if ($texto === '') {
         return [false, ''];
     }
@@ -1200,7 +1298,7 @@ function ia_voz_transcrever(string $key, string $path, string $mime): array
     if ($key === '' || !function_exists('curl_init') || !is_file($path)) {
         return [false, ''];
     }
-    foreach (['gpt-4o-mini-transcribe', 'whisper-1'] as $modelo) {
+    foreach (['whisper-1', 'gpt-4o-mini-transcribe'] as $modelo) {
         [$ok, $texto] = ia_voz_transcrever_modelo($key, $path, $mime, $modelo);
         if ($ok && $texto !== '') {
             return [true, $texto];
@@ -2355,6 +2453,7 @@ function ia_voz_audio(array $arquivo): array
     if (!$okTxt) {
         return ['ok' => false, 'erro' => 'Não consegui ouvir o áudio. Grave de novo, mais perto do microfone.'];
     }
+    error_log('fln ia voz ouviu: ' . mb_substr($texto, 0, 240));
     $modoPost = (string) post('modo');
     $modo = in_array($modoPost, ['editar', 'relatorio'], true) ? $modoPost : 'criar';
     if ($modo === 'editar') {
@@ -2432,13 +2531,14 @@ function ia_voz_audio(array $arquivo): array
             } elseif (($pacote['ate'] ?? '') === '') {
                 $pacote['ate'] = $periodo['de'];
             }
-        } else {
-            $campoRel = (string) post('campo');
-            if ($campoRel === 'de' || $campoRel === 'ate') {
-                [$okData, $dataRel] = ia_voz_ler_um($db, $texto, 'data');
-                if ($okData && $dataRel !== '') {
-                    $pacote[$campoRel] = $dataRel;
-                }
+        }
+        if (($pacote['de'] ?? '') === '' || ($pacote['ate'] ?? '') === '') {
+            $viaModelo = ia_voz_periodo_modelo($db, $texto);
+            if (($pacote['de'] ?? '') === '' && $viaModelo['de'] !== '') {
+                $pacote['de'] = $viaModelo['de'];
+            }
+            if (($pacote['ate'] ?? '') === '' && $viaModelo['ate'] !== '') {
+                $pacote['ate'] = $viaModelo['ate'];
             }
         }
         $normRel = ia_voz_normalizar($texto);
@@ -2472,7 +2572,9 @@ function ia_voz_audio(array $arquivo): array
         }
         $_SESSION['ia_voz_relatorio'] = $pacote;
         if (($pacote['de'] ?? '') === '') {
-            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'campo' => 'de', 'resposta' => 'Não fechei o período. Fale assim: do dia 6 de agosto de 2026 até o dia 10 de agosto de 2026.'];
+            $ouvi = trim(preg_replace('/\s+/u', ' ', $texto) ?? $texto);
+            $ouvi = mb_substr($ouvi, 0, 160);
+            return ['ok' => true, 'aceito' => false, 'continua' => true, 'modo' => 'relatorio', 'campo' => 'de', 'resposta' => 'Ouvi: "' . $ouvi . '". Não achei o dia, o mês e o ano nessa frase. Fale de novo as duas datas.'];
         }
         return [
             'ok' => true,
