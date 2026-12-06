@@ -239,11 +239,11 @@ declare(strict_types=1);
   </div>
 </div>
 <button class="ia-voz-fab" type="button" id="ia-voz-abrir" aria-controls="ia-voz-painel" aria-expanded="false" title="IA de transporte executivo">
-  <img src="assets/img/ia-executivo.png" alt="" width="72" height="72">
+  <img src="assets/img/ia-executivo.png?v=2" alt="" width="72" height="72">
 </button>
 <section class="ia-voz-painel" id="ia-voz-painel" hidden>
   <header class="ia-voz-h">
-    <img src="assets/img/ia-executivo.png" alt="" width="42" height="42">
+    <img src="assets/img/ia-executivo.png?v=2" alt="" width="42" height="42">
     <div>
       <strong>IA de transporte executivo</strong>
       <small>Reservas e relatório. Não exclui nada.</small>
