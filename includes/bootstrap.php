@@ -39,6 +39,7 @@ require_once __DIR__ . '/app_versao.php';
 require_once __DIR__ . '/integridade.php';
 require_once __DIR__ . '/sheets.php';
 require_once __DIR__ . '/drive.php';
+require_once __DIR__ . '/traccar.php';
 require_once __DIR__ . '/rastreio.php';
 
 date_default_timezone_set('America/Sao_Paulo');

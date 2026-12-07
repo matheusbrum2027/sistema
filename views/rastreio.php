@@ -65,6 +65,7 @@ $montarFicha = static function (array $row, bool $comUrl) use ($empresa): array 
         'inicio' => rastreio_quando_curto(isset($row['iniciado_em']) ? (string) $row['iniciado_em'] : null),
         'fim' => rastreio_quando_curto(isset($row['encerrado_em']) ? (string) $row['encerrado_em'] : null),
         'url' => $comUrl && $token !== '' ? rastreio_url($token) : '',
+        'mapa' => $comUrl ? rastreio_mapa_url($row) : '',
         'empresa' => $empresa,
     ];
 };
@@ -108,11 +109,13 @@ $nAtivos = count($ativos);
     <p class="ras-vazio">Nenhum link ativo. Clique em Novo link e escolha a reserva.</p>
   <?php else: ?>
     <div class="ras-ativos">
+      <?php $rasIndice = 0; ?>
       <?php foreach ($ativos as $row): ?>
         <?php
         if (!is_array($row)) {
             continue;
         }
+        $rasIndice++;
         $id = (int) ($row['id'] ?? 0);
         $ficha = $fichas[(string) $id] ?? [];
         $nome = trim((string) ($ficha['nome'] ?? ''));
@@ -121,30 +124,50 @@ $nAtivos = count($ativos);
         }
         $status = (string) ($row['status'] ?? '');
         $papel = (string) ($row['papel'] ?? '');
+        $urlEnvio = (string) ($ficha['url'] ?? '');
+        $urlMapa = (string) ($ficha['mapa'] ?? '');
+        $recem = $rasIndice === 1 && (string) ($_GET['criado'] ?? '') === '1';
         ?>
-        <article class="ras-card">
+        <article class="ras-card<?= $recem ? ' is-novo' : '' ?>">
           <div class="ras-card-id">
             <strong><?= e($nome) ?></strong>
             <span class="badge <?= $status === 'ao_vivo' ? 'badge-andamento' : 'badge-pendente' ?>"><?= $status === 'ao_vivo' ? 'Ao vivo' : 'Aguardando' ?></span>
             <span class="badge badge-reserva"><?= $papel === 'motorista' ? 'Motorista' : 'Cliente' ?></span>
             <p><?= e((string) ($ficha['frase'] ?? '')) ?> · <?= e((string) ($ficha['km'] ?? '0,00')) ?> km · <?= (int) ($ficha['minutos'] ?? 0) ?> min</p>
-            <?php if (($ficha['url'] ?? '') !== ''): ?>
-              <code><?= e((string) $ficha['url']) ?></code>
+            <?php if ($urlEnvio !== ''): ?>
+              <div class="ras-link">
+                <strong>Link para o celular enviar a localização</strong>
+                <p>O passageiro ou o motorista abre este link e toca em iniciar viagem.</p>
+                <code><?= e($urlEnvio) ?></code>
+                <div class="ras-link-acoes">
+                  <button class="btn btn-sm" type="button" data-ras-copiar="<?= $id ?>" data-ras-campo="url">Copiar</button>
+                  <form method="post" action="index.php">
+                    <?= csrf_fields('comunicar_rastreio') ?>
+                    <input type="hidden" name="id" value="<?= $id ?>">
+                    <button class="btn btn-primary btn-sm" type="submit">WhatsApp</button>
+                  </form>
+                </div>
+              </div>
+            <?php endif; ?>
+            <?php if ($urlMapa !== ''): ?>
+              <div class="ras-link">
+                <strong>Link para acompanhar no mapa (Traccar)</strong>
+                <p>Este é o link de visualização, para a central ou para quem vai acompanhar.</p>
+                <code><?= e($urlMapa) ?></code>
+                <div class="ras-link-acoes">
+                  <button class="btn btn-sm" type="button" data-ras-copiar="<?= $id ?>" data-ras-campo="mapa">Copiar</button>
+                  <a class="btn btn-sm" href="<?= e('https://wa.me/?text=' . rawurlencode("FLN Transfer\nAcompanhe a viagem no mapa:\n" . $urlMapa)) ?>" target="_blank" rel="noopener">WhatsApp</a>
+                </div>
+              </div>
             <?php endif; ?>
             <?php if (trim((string) ($ficha['telefone'] ?? '')) !== ''): ?>
               <small>Tel. <?= e((string) $ficha['telefone']) ?></small>
             <?php endif; ?>
           </div>
           <div class="ras-card-acoes">
-            <button class="btn btn-sm" type="button" data-ras-copiar="<?= $id ?>">Copiar</button>
-            <?php if (($ficha['url'] ?? '') !== ''): ?>
-              <a class="btn btn-sm" href="<?= e((string) $ficha['url']) ?>" target="_blank" rel="noopener">Abrir</a>
+            <?php if ($urlEnvio !== ''): ?>
+              <a class="btn btn-sm" href="<?= e($urlEnvio) ?>" target="_blank" rel="noopener">Abrir</a>
             <?php endif; ?>
-            <form method="post" action="index.php">
-              <?= csrf_fields('comunicar_rastreio') ?>
-              <input type="hidden" name="id" value="<?= $id ?>">
-              <button class="btn btn-primary btn-sm" type="submit">Comunicar</button>
-            </form>
             <button class="btn btn-sm" type="button" data-ras-mapa="<?= $id ?>">Acompanhar</button>
             <button class="btn btn-sm" type="button" data-ras-detalhe="<?= $id ?>">Detalhes</button>
             <form method="post" action="index.php" data-confirm="Encerrar o link de <?= e($nome) ?>? O celular para de enviar a localização.">
@@ -396,8 +419,9 @@ $nAtivos = count($ativos);
   document.querySelectorAll('[data-ras-copiar]').forEach((botao) => {
     botao.addEventListener('click', async () => {
       const ficha = fichas[botao.getAttribute('data-ras-copiar')] || {};
-      if (!ficha.url) return;
-      const ok = await copiar(ficha.url);
+      const campo = botao.getAttribute('data-ras-campo') === 'mapa' ? 'mapa' : 'url';
+      if (!ficha[campo]) return;
+      const ok = await copiar(ficha[campo]);
       const original = botao.textContent;
       botao.textContent = ok ? 'Copiado' : 'Falhou';
       setTimeout(() => { botao.textContent = original; }, 1400);

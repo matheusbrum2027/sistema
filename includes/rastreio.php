@@ -177,6 +177,55 @@ function rastreio_catalogo(array $db, array $futuras): array
     return $saida;
 }
 
+function rastreio_traccar_expira(string $quando): DateTimeImmutable
+{
+    $tz = new DateTimeZone('America/Sao_Paulo');
+    $viagem = DateTimeImmutable::createFromFormat('!d/m/Y H:i', trim($quando), $tz);
+    $erros = DateTimeImmutable::getLastErrors();
+    $limpo = $viagem instanceof DateTimeImmutable
+        && ($erros === false || ((int) ($erros['warning_count'] ?? 0) === 0 && (int) ($erros['error_count'] ?? 0) === 0));
+    if ($limpo) {
+        return $viagem->modify('+6 hours');
+    }
+    return (new DateTimeImmutable('now', $tz))->modify('+24 hours');
+}
+
+function rastreio_mapa_url(array $row): string
+{
+    $token = trim((string) ($row['traccar'] ?? ''));
+    if ($token === '' || strlen($token) > 512 || preg_match('/\s/', $token) === 1) {
+        return '';
+    }
+    return traccar_link_acompanhar($token);
+}
+
+function rastreio_traccar_anexar(int $id, int $reserva, string $quando): void
+{
+    if ($id <= 0 || $reserva <= 0 || !traccar_ativo()) {
+        return;
+    }
+    try {
+        $uid = traccar_uid_gerar();
+        $deviceId = traccar_device_criar('Reserva #' . $reserva, $uid);
+        if ($deviceId === null) {
+            return;
+        }
+        $expira = rastreio_traccar_expira($quando);
+        $share = traccar_device_compartilhar($deviceId, $expira);
+        store_rpc('fln_rastreio_traccar', [
+            'p_id' => $id,
+            'p_device_id' => $deviceId,
+            'p_uid' => $uid,
+            'p_share' => $share ?? '',
+            'p_expira' => $share !== null
+                ? $expira->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z')
+                : null,
+        ], 12);
+    } catch (Throwable) {
+        error_log('fln traccar gravar falhou');
+    }
+}
+
 function rastreio_post_admin(): void
 {
     $acao = (string) post('action');
@@ -207,7 +256,7 @@ function rastreio_post_admin(): void
             } catch (Throwable) {
                 $empresa = 'Transfer FLN';
             }
-            store_rpc('fln_rastreio_criar', [
+            $criado = store_rpc('fln_rastreio_criar', [
                 'p_base' => store_base(),
                 'p_reserva' => (int) post('reserva'),
                 'p_papel' => (string) post('papel'),
@@ -216,6 +265,13 @@ function rastreio_post_admin(): void
                 'p_obs' => (string) post('obs'),
                 'p_empresa' => $empresa,
             ], 18);
+            if (is_array($criado)) {
+                rastreio_traccar_anexar(
+                    (int) ($criado['id'] ?? 0),
+                    (int) post('reserva'),
+                    (string) ($criado['quando'] ?? '')
+                );
+            }
             flash('Link criado. Ele está em Links ativos e já pode ser copiado.');
             redirect(href('rastreio', ['criado' => '1']));
         }

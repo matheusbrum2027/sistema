@@ -3882,6 +3882,12 @@ html[data-theme="dark"] .chat-x {
 .ras-card-id { min-width: 0; display: grid; gap: 6px; justify-items: start; }
 .ras-card-id strong, .ras-hist-item strong { font-size: 15px; }
 .ras-card-id p, .ras-hist-item p, .ras-hist-item small, .ras-card-id small { margin: 0; color: var(--muted); }
+.ras-link { display: grid; gap: 4px; width: min(100%, 460px); }
+.ras-link strong { font-size: 12px; }
+.ras-link p { font-size: 12px; }
+.ras-link-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ras-link-acoes form { margin: 0; }
+.ras-card.is-novo { box-shadow: inset 3px 0 0 var(--link); }
 .ras-card-id code {
   display: block;
   max-width: 100%;
