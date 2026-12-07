@@ -2760,6 +2760,44 @@ html[data-theme="dark"] .dock-aba:focus-visible .dock-ico .ico { color: #fff; st
   font-weight: 700;
   cursor: pointer;
 }
+.ia-voz-colar {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  min-height: 48px;
+  border: 1px solid #f26b1a;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ia-voz-cola { margin: 0 0 8px; text-align: left; }
+.ia-voz-cola textarea {
+  width: 100%;
+  min-height: 140px;
+  max-height: 240px;
+  border: 1px solid #3a4250;
+  border-radius: 12px;
+  background: #141922;
+  color: #fff;
+  padding: 10px 12px;
+  resize: vertical;
+  font: inherit;
+}
+.ia-voz-cola button {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #f26b1a;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ia-voz-colar[hidden],
+.ia-voz-cola[hidden] { display: none !important; }
 .ia-voz-mic {
   position: relative;
   width: 100%;

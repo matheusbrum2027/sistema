@@ -2357,6 +2357,149 @@ function ia_voz_frase_rica(string $texto): bool
     return $sinais >= 2 || count($palavras) >= 12;
 }
 
+function ia_voz_briefing(array &$rascunho, string $texto): void
+{
+    $norm = ia_voz_normalizar($texto);
+    $tipo = 'ida';
+    if (str_contains($norm, 'ida e volta') || str_contains($norm, 'ida y vuelta') || str_contains($norm, 'vuelta')) {
+        $tipo = 'ida_volta';
+    } elseif (str_contains($norm, 'por hora') || str_contains($norm, 'diaria')) {
+        $tipo = 'hora';
+    }
+    ia_voz_colocar($rascunho, 'tipo', $tipo);
+    $datas = ia_voz_datas_na_frase($texto);
+    if (isset($datas[0])) {
+        ia_voz_colocar($rascunho, $tipo === 'hora' ? 'data_hora' : 'data', $datas[0]);
+    }
+    if (preg_match('/\b([01]?\d|2[0-3]):([0-5]\d)\b/', $texto, $mHora) === 1) {
+        $hora = sprintf('%02d:%02d', (int) $mHora[1], (int) $mHora[2]);
+        ia_voz_colocar($rascunho, $tipo === 'hora' ? 'hora_servico' : 'hora', $hora);
+    }
+    if (preg_match('/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}/i', $texto, $mEmail) === 1) {
+        ia_voz_colocar($rascunho, 'email', mb_strtolower($mEmail[0]));
+    }
+    if (preg_match('/\bcnp[fj]\b\s*[:\-]?\s*([0-9][0-9.\/\-]{4,18})/iu', $texto, $mDoc) === 1
+        || preg_match('/\bcpf\b\s*[:\-]?\s*([0-9][0-9.\/\-]{4,18})/iu', $texto, $mDoc) === 1) {
+        ia_voz_colocar($rascunho, 'documento', clip($mDoc[1], 20));
+    }
+    if (preg_match('/a\s+cobrar\s+(\d{1,6}(?:[.,]\d{1,2})?)/iu', $texto, $mCobrar) === 1) {
+        $num = ia_operador_valor($mCobrar[1]);
+        if ($num !== null && $num > 0) {
+            ia_voz_colocar($rascunho, 'valor', number_format($num, 2, ',', ''));
+        }
+    }
+    $recebo = '';
+    if (preg_match('/(?:valor\s+que\s+eu\s+recebo|eu\s+recebo)\s*[:\-]?\s*(\d{1,6}(?:[.,]\d{1,2})?)/iu', $texto, $mRecebo) === 1) {
+        $numRecebo = ia_operador_valor($mRecebo[1]);
+        if ($numRecebo !== null && $numRecebo > 0) {
+            $recebo = number_format($numRecebo, 2, ',', '');
+        }
+    }
+    if (preg_match('/\b(\d{1,2})\s+pasa(?:jeir|jer)/u', $norm, $mPax) === 1) {
+        $n = (int) $mPax[1];
+        if ($n >= 1 && $n <= 40) {
+            ia_voz_colocar($rascunho, $tipo === 'hora' ? 'pax_hora' : 'pax', (string) $n);
+        }
+    }
+    $cat = '';
+    if (preg_match('/\bmicro\b/u', $norm) === 1) {
+        $cat = 'MIC.VAN';
+    } elseif (preg_match('/\bmini\s*van\b/u', $norm) === 1) {
+        $cat = 'MINIVAN';
+    } elseif (preg_match('/\bvan\b/u', $norm) === 1) {
+        $cat = 'VAN';
+    } elseif (preg_match('/\bsedan\b/u', $norm) === 1) {
+        $cat = 'SED';
+    } elseif (preg_match('/\bhatch\b/u', $norm) === 1) {
+        $cat = 'HAT';
+    } elseif (preg_match('/\bonibus\b/u', $norm) === 1) {
+        $cat = 'ONIBUS';
+    }
+    if ($cat !== '') {
+        ia_voz_colocar($rascunho, 'categoria', $cat);
+    }
+    $endereco = '';
+    if (preg_match('/(?:direcci[oó]n de hospedaje|endere[cç]o(?: de hospedagem)?|hospedaje)\s*:\s*(.+)/iu', $texto, $mEnd) === 1) {
+        $endereco = trim($mEnd[1]);
+    }
+    if (preg_match('/aeroporto\s+(?:ate|a|para)\s+([a-z0-9][a-z0-9 \-]{1,40})/u', $norm, $mRota) === 1) {
+        ia_voz_colocar($rascunho, $tipo === 'hora' ? 'inicio' : 'origem', 'Aeroporto');
+        if ($endereco === '') {
+            ia_voz_colocar($rascunho, $tipo === 'hora' ? 'encerramento' : 'destino', clip(trim($mRota[1]), 180));
+        }
+    }
+    if ($endereco !== '') {
+        ia_voz_colocar($rascunho, $tipo === 'hora' ? 'inicio' : 'destino', clip($endereco, 180));
+    }
+    $passageiro = '';
+    if (preg_match('/(?:nombre y apellido|nome e sobrenome|nome completo)\s*:\s*(.+)/iu', $texto, $mNome) === 1) {
+        $passageiro = trim($mNome[1]);
+    }
+    $cliente = '';
+    if (preg_match('/(?:^|\R)\s*cliente\s*\R+\s*([^\r\n]+)/iu', $texto, $mCli) === 1) {
+        $cliente = trim($mCli[1]);
+    }
+    if ($cliente !== '') {
+        ia_voz_colocar($rascunho, 'cliente', clip($cliente, 80));
+    } elseif ($passageiro !== '') {
+        ia_voz_colocar($rascunho, 'cliente', clip($passageiro, 80));
+    }
+    $fones = [];
+    if (preg_match_all('/\+\d{1,3}(?:[\s.\-]?\d){8,14}/', $texto, $mFones) > 0) {
+        foreach ($mFones[0] as $fone) {
+            $limpo = trim(preg_replace('/\s+/', ' ', $fone) ?? $fone);
+            if ($limpo !== '' && !in_array($limpo, $fones, true)) {
+                $fones[] = $limpo;
+            }
+        }
+    }
+    $foneCliente = '';
+    if (preg_match('/cliente[\s\S]{0,240}?telefone\s*[-:]?\s*(\+\d{1,3}(?:[\s.\-]?\d){8,14})/iu', $texto, $mFoneCli) === 1) {
+        $foneCliente = trim(preg_replace('/\s+/', ' ', $mFoneCli[1]) ?? $mFoneCli[1]);
+    }
+    if ($foneCliente === '' && $fones !== []) {
+        $foneCliente = $fones[0];
+    }
+    if ($foneCliente !== '') {
+        ia_voz_colocar($rascunho, 'telefone', clip($foneCliente, 30));
+    }
+    $voo = '';
+    if (preg_match('/(?:numero de vuelo|numero do voo|voo)\s*:\s*([a-z]{1,3}\s*\d{2,5})/u', $norm, $mVoo) === 1) {
+        $voo = strtoupper(preg_replace('/\s+/', ' ', trim($mVoo[1])) ?? trim($mVoo[1]));
+        if (preg_match('/n[uú]mero de vuelo\s*:[^\r\n]*\R+\s*[-–—]\s*([^\r\n]+)/iu', $texto, $mCia) === 1) {
+            $voo .= ' ' . trim($mCia[1]);
+        }
+    }
+    $notas = [];
+    if ($passageiro !== '' && ia_voz_normalizar($passageiro) !== ia_voz_normalizar((string) ($rascunho['cliente'] ?? ''))) {
+        $notas[] = 'Passageiro: ' . $passageiro;
+    }
+    if ($voo !== '') {
+        $notas[] = 'Voo: ' . $voo;
+    }
+    if (str_contains($norm, 'carry on') || str_contains($norm, 'carry-on')) {
+        $notas[] = 'Cada passageiro com carry on.';
+    }
+    foreach ($fones as $fone) {
+        if ($fone !== $foneCliente) {
+            $notas[] = 'Outro telefone: ' . $fone;
+        }
+    }
+    if (str_contains($norm, 'llegada del vuelo') || str_contains($norm, 'chegada do voo')) {
+        $notas[] = 'Horário é a chegada do voo.';
+    }
+    if ($notas !== []) {
+        ia_voz_colocar($rascunho, 'mensagem', clip(implode("\n", $notas), 8000));
+        ia_voz_colocar($rascunho, 'obs', clip(implode("\n", $notas), 8000));
+    }
+    if ($recebo !== '') {
+        ia_voz_colocar($rascunho, 'obs_interna', 'Valor que eu recebo: ' . $recebo);
+    }
+    ia_voz_colocar($rascunho, 'status', 'pendente');
+    ia_voz_colocar($rascunho, 'faturado', 'nao');
+    ia_voz_colocar($rascunho, 'esconder', 'nao');
+}
+
 function ia_voz_colocar(array &$rascunho, string $chave, string $valor): void
 {
     if ($valor === '' || array_key_exists($chave, $rascunho)) {
@@ -2737,6 +2880,65 @@ function ia_voz_audio(array $arquivo): array
             'modo' => 'criar',
             'campo' => $proxima[0],
             'pergunta' => $proxima[1],
+            'tipo' => (string) ($rascunho['tipo'] ?? ''),
+        ];
+    }
+    $_SESSION['ia_voz_rascunho'] = [];
+    $resultado = ia_voz_criar_formulario($rascunho);
+    ia_voz_lembrar($texto, $resultado);
+    $criou = !str_starts_with($resultado, 'A reserva não') && !str_contains($resultado, 'Preencha') && !str_contains($resultado, 'Informe o valor');
+    return ['ok' => true, 'aceito' => true, 'resposta' => $resultado, 'executou' => $criou, 'modo' => 'criar'];
+}
+
+function ia_voz_colar(string $texto): array
+{
+    if (!eh_master()) {
+        return ['ok' => false, 'erro' => 'Só o administrador master usa a IA de voz.'];
+    }
+    if (!csrf_ok()) {
+        return ['ok' => false, 'erro' => 'Atualize a página e tente de novo.'];
+    }
+    if ((string) post('modo') !== 'criar') {
+        return ['ok' => false, 'erro' => 'O texto colado só cria uma reserva nova.'];
+    }
+    $texto = trim($texto);
+    if (mb_strlen($texto) < 20 || mb_strlen($texto) > 12000) {
+        return ['ok' => false, 'erro' => 'Cole o texto da reserva, com os dados do passageiro, data e valor.'];
+    }
+    if (!fln_ritmo('ia_voz', 20, 3600)) {
+        return ['ok' => false, 'erro' => 'Muitos pedidos nesta hora. Espere um pouco.'];
+    }
+    try {
+        $db = load_db(true, false, 'casca');
+    } catch (Throwable) {
+        return ['ok' => false, 'erro' => 'Não consegui ler o painel agora. Cole de novo.'];
+    }
+    if (empty($db['settings']['ia_voz_ativa'])) {
+        return ['ok' => false, 'erro' => 'A IA de voz está desligada nas configurações.'];
+    }
+    if ((string) post('campo') === 'cliente' && post('reiniciar') === '1') {
+        $_SESSION['ia_voz_rascunho'] = [];
+    }
+    $rascunho = ia_voz_rascunho();
+    $rascunho['_direta'] = '1';
+    ia_voz_briefing($rascunho, $texto);
+    ia_voz_absorver_frase($rascunho, $texto, $db);
+    if (!isset($rascunho['tipo']) || $rascunho['tipo'] === '') {
+        $rascunho['tipo'] = 'ida';
+    }
+    ia_voz_colocar($rascunho, 'status', 'pendente');
+    ia_voz_colocar($rascunho, 'faturado', 'nao');
+    ia_voz_colocar($rascunho, 'esconder', 'nao');
+    $_SESSION['ia_voz_rascunho'] = $rascunho;
+    $proxima = ia_voz_proxima_pergunta($rascunho);
+    if ($proxima !== null) {
+        return [
+            'ok' => true,
+            'aceito' => true,
+            'continua' => true,
+            'modo' => 'criar',
+            'campo' => $proxima[0],
+            'pergunta' => 'Faltou este dado no texto: ' . $proxima[1],
             'tipo' => (string) ($rascunho['tipo'] ?? ''),
         ];
     }

@@ -6,6 +6,10 @@
   const escolha = document.getElementById('ia-voz-escolha');
   const formNumero = document.getElementById('ia-voz-numero');
   const rodape = document.getElementById('ia-voz-rodape');
+  const btnColar = document.getElementById('ia-voz-colar');
+  const caixaCola = document.getElementById('ia-voz-cola');
+  const campoCola = document.getElementById('ia-voz-cola-txt');
+  const okCola = document.getElementById('ia-voz-cola-ok');
   const mic = document.getElementById('ia-voz-mic');
   const micTxt = document.getElementById('ia-voz-mic-txt');
   const aviso = document.getElementById('ia-voz-aviso');
@@ -139,7 +143,15 @@
     escolha.hidden = false;
     if (formNumero) formNumero.hidden = true;
     rodape.hidden = true;
+    if (btnColar) btnColar.hidden = true;
+    if (caixaCola) caixaCola.hidden = true;
+    if (campoCola) campoCola.value = '';
     if (micTxt) micTxt.textContent = 'Gravar';
+  };
+
+  const mostrarColar = (ligado) => {
+    if (btnColar) btnColar.hidden = !ligado;
+    if (!ligado && caixaCola) caixaCola.hidden = true;
   };
 
   const filtroAtual = () => {
@@ -165,6 +177,7 @@
       rodape.hidden = false;
       if (campoEl) campoEl.textContent = item.pergunta;
       bolha(item.pergunta);
+      mostrarColar(false);
       if (!micRecusado) comecar();
       return;
     }
@@ -174,6 +187,7 @@
     if (campoEl) campoEl.textContent = perguntaCriar;
     bolha(perguntaCriar);
     travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
+    mostrarColar(true);
     if (!micRecusado) comecar();
   };
 
@@ -203,11 +217,7 @@
     if (s >= 60) pararEEnviar();
   };
 
-  const enviar = async (blob) => {
-    enviando = true;
-    mic.disabled = true;
-    rodape.hidden = true;
-    const caixa = obra();
+  const prepararCorpo = () => {
     const corpo = new FormData();
     corpo.append('csrf', csrf);
     corpo.append('modo', modo === 'editar' ? 'editar' : (modo === 'relatorio' ? 'relatorio' : 'criar'));
@@ -219,6 +229,76 @@
       corpo.append('campo', campoRel);
       if (campoRel === 'de') corpo.append('reiniciar', '1');
     }
+    return corpo;
+  };
+
+  const tratar = (dados) => {
+    if (modo === 'criar' && dados.aceito && dados.continua && dados.pergunta) {
+      campoCriar = dados.campo || campoCriar;
+      perguntaCriar = dados.pergunta;
+      enviando = false;
+      mic.disabled = false;
+      if (okCola) okCola.disabled = false;
+      abrirCampo();
+      return;
+    }
+    if (modo === 'relatorio' && dados.aceito && dados.continua) {
+      if (dados.campo) campoRel = dados.campo;
+      enviando = false;
+      mic.disabled = false;
+      if (dados.pergunta) {
+        if (campoEl) campoEl.textContent = dados.pergunta;
+        bolha(dados.pergunta);
+        rodape.hidden = false;
+        mostrarColar(false);
+        if (!micRecusado) comecar();
+        return;
+      }
+      passo += 1;
+      abrirCampo();
+      return;
+    }
+    if ((modo === 'criar' || modo === 'relatorio' || modo === 'editar') && dados.continua && !dados.aceito) {
+      bolha(dados.resposta || 'Grave este campo de novo.');
+      rodape.hidden = false;
+      mostrarColar(modo === 'criar');
+      enviando = false;
+      mic.disabled = false;
+      if (okCola) okCola.disabled = false;
+      if (micTxt) micTxt.textContent = 'Gravar';
+      if (aviso) aviso.textContent = 'Toque em Gravar e fale de novo.';
+      return;
+    }
+    if (modo === 'editar' && dados.aceito && dados.continua) {
+      if (dados.campo) pintarCampo(reservaId, dados.campo, dados.valor || '');
+      bolha(dados.resposta || 'Alteração feita.');
+      rodape.hidden = false;
+      if (campoEl) campoEl.textContent = 'Quer alterar mais alguma coisa? Diga o campo ou diga pronto.';
+      enviando = false;
+      mic.disabled = false;
+      return;
+    }
+    bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
+    const acoes = [];
+    if (dados.url_pdf) acoes.push({ url: dados.url_pdf, texto: 'Gerar PDF', pdf: true });
+    if (dados.url) acoes.push({ url: dados.url, texto: 'Ver relatório', pdf: false });
+    if (acoes.length) bolhaAcoes(acoes);
+    else if (dados.url) bolhaAcoes([{ url: dados.url, texto: 'Ver relatório' }]);
+    if (dados.continua) {
+      rodape.hidden = false;
+      mostrarColar(modo === 'criar');
+    } else {
+      window.setTimeout(mostrarEscolha, 400);
+    }
+  };
+
+  const enviar = async (blob) => {
+    enviando = true;
+    mic.disabled = true;
+    if (okCola) okCola.disabled = true;
+    rodape.hidden = true;
+    const caixa = obra();
+    const corpo = prepararCorpo();
     if (modo === 'criar') travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
     if (modo === 'editar') travar('A IA está editando a reserva #' + reservaId + '. O restante não muda.');
     corpo.append('audio', blob, 'pedido.webm');
@@ -230,58 +310,7 @@
       const dados = await resp.json();
       if (g !== geracao) return;
       caixa.remove();
-      if (modo === 'criar' && dados.aceito && dados.continua && dados.pergunta) {
-        campoCriar = dados.campo || campoCriar;
-        perguntaCriar = dados.pergunta;
-        enviando = false;
-        mic.disabled = false;
-        abrirCampo();
-        return;
-      }
-      if (modo === 'relatorio' && dados.aceito && dados.continua) {
-        if (dados.campo) campoRel = dados.campo;
-        enviando = false;
-        mic.disabled = false;
-        if (dados.pergunta) {
-          if (campoEl) campoEl.textContent = dados.pergunta;
-          bolha(dados.pergunta);
-          rodape.hidden = false;
-          if (!micRecusado) comecar();
-          return;
-        }
-        passo += 1;
-        abrirCampo();
-        return;
-      }
-      if ((modo === 'criar' || modo === 'relatorio' || modo === 'editar') && dados.continua && !dados.aceito) {
-        bolha(dados.resposta || 'Grave este campo de novo.');
-        rodape.hidden = false;
-        enviando = false;
-        mic.disabled = false;
-        if (micTxt) micTxt.textContent = 'Gravar';
-        if (aviso) aviso.textContent = 'Toque em Gravar e fale de novo.';
-        return;
-      }
-      if (modo === 'editar' && dados.aceito && dados.continua) {
-        if (dados.campo) pintarCampo(reservaId, dados.campo, dados.valor || '');
-        bolha(dados.resposta || 'Alteração feita.');
-        rodape.hidden = false;
-        if (campoEl) campoEl.textContent = 'Quer alterar mais alguma coisa? Diga o campo ou diga pronto.';
-        enviando = false;
-        mic.disabled = false;
-        return;
-      }
-      bolha(dados.resposta || dados.erro || 'Não consegui concluir agora.');
-      const acoes = [];
-      if (dados.url_pdf) acoes.push({ url: dados.url_pdf, texto: 'Gerar PDF', pdf: true });
-      if (dados.url) acoes.push({ url: dados.url, texto: 'Ver relatório', pdf: false });
-      if (acoes.length) bolhaAcoes(acoes);
-      else if (dados.url) bolhaAcoes([{ url: dados.url, texto: 'Ver relatório' }]);
-      if (dados.continua) {
-        rodape.hidden = false;
-      } else {
-        window.setTimeout(mostrarEscolha, 400);
-      }
+      tratar(dados);
     } catch (e) {
       if (g !== geracao) return;
       caixa.remove();
@@ -291,6 +320,7 @@
       if (g !== geracao) return;
       enviando = false;
       mic.disabled = false;
+      if (okCola) okCola.disabled = false;
       if (!gravando) {
         if (micTxt) micTxt.textContent = 'Gravar';
         if (aviso) aviso.textContent = 'O áudio segue direto. A transcrição não aparece no chat.';
@@ -397,6 +427,60 @@
     if (aviso) aviso.textContent = 'Gravando. Toque em Enviar quando terminar.';
     timer = setInterval(tempo, 250);
   };
+
+  const pararGravacao = () => {
+    if (!gravando) return;
+    descartar = true;
+    pararEEnviar();
+  };
+
+  btnColar?.addEventListener('click', () => {
+    if (enviando || modo !== 'criar') return;
+    pararGravacao();
+    if (!caixaCola) return;
+    caixaCola.hidden = !caixaCola.hidden;
+    if (!caixaCola.hidden) campoCola?.focus();
+  });
+
+  okCola?.addEventListener('click', async () => {
+    if (enviando || modo !== 'criar') return;
+    const texto = (campoCola?.value || '').trim();
+    if (texto.length < 20) {
+      bolha('Cole o texto completo da reserva.');
+      return;
+    }
+    pararGravacao();
+    enviando = true;
+    mic.disabled = true;
+    okCola.disabled = true;
+    const caixa = obra();
+    const corpo = prepararCorpo();
+    corpo.append('texto', texto);
+    travar('A IA está montando a reserva. O painel fica parado até ela terminar.');
+    const ctrl = new AbortController();
+    envioCtrl = ctrl;
+    const g = geracao;
+    try {
+      const resp = await fetch('index.php?p=ia-voz', { method: 'POST', body: corpo, credentials: 'same-origin', signal: ctrl.signal });
+      const dados = await resp.json();
+      if (g !== geracao) return;
+      caixa.remove();
+      if (campoCola) campoCola.value = '';
+      if (caixaCola) caixaCola.hidden = true;
+      tratar(dados);
+    } catch (e) {
+      if (g !== geracao) return;
+      caixa.remove();
+      bolha('Não consegui enviar o texto. Cole de novo.');
+      rodape.hidden = false;
+      mostrarColar(true);
+    } finally {
+      if (g !== geracao) return;
+      enviando = false;
+      mic.disabled = false;
+      okCola.disabled = false;
+    }
+  });
 
   mic.addEventListener('click', () => {
     if (enviando) return;

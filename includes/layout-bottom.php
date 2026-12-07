@@ -267,6 +267,11 @@ declare(strict_types=1);
   <div class="ia-voz-rodape" id="ia-voz-rodape" hidden>
     <p class="ia-voz-campo" id="ia-voz-campo"></p>
     <button class="ia-voz-cancelar" type="button" id="ia-voz-cancelar">Cancelar</button>
+    <button class="ia-voz-colar" type="button" id="ia-voz-colar" hidden>Colar</button>
+    <div class="ia-voz-cola" id="ia-voz-cola" hidden>
+      <textarea id="ia-voz-cola-txt" maxlength="12000" placeholder="Cole aqui o texto da reserva"></textarea>
+      <button type="button" id="ia-voz-cola-ok">Cadastrar este texto</button>
+    </div>
     <button class="ia-voz-mic" type="button" id="ia-voz-mic" aria-pressed="false">
       <span class="ia-voz-mic-anel" aria-hidden="true"></span>
       <span id="ia-voz-mic-txt">Gravar</span>
@@ -274,7 +279,7 @@ declare(strict_types=1);
     <p class="ia-voz-aviso" id="ia-voz-aviso">O áudio segue direto. A transcrição não aparece no chat.</p>
   </div>
 </section>
-<script src="assets/js/ia-voz.js?v=10"></script>
+<script src="assets/js/ia-voz.js?v=11"></script>
 <?php endif; ?>
 <script src="assets/js/chat.js?v=19"></script>
 <script src="assets/js/mapa.js?v=11"></script>
