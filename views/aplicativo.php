@@ -43,7 +43,7 @@ $ano = (int) date('Y');
         <a href="#instalar">Instalar</a>
         <a href="<?= e(href('entrar')) ?>">Entrar</a>
       </nav>
-      <a class="sm-btn sm-header-cta so-android" href="assets/app/fln-transfer.apk?v=9" data-apk>Baixar APK <?= e(app_versao_rotulo()) ?></a>
+      <a class="sm-btn sm-header-cta so-android" href="assets/app/fln-transfer.apk?v=10" data-apk>Baixar APK <?= e(app_versao_rotulo()) ?></a>
       <button class="sm-menu-btn" type="button" id="sm-menu" aria-label="Abrir menu" aria-expanded="false">
         <span></span><span></span><span></span>
       </button>
@@ -52,7 +52,7 @@ $ano = (int) date('Y');
       <a href="#baixar">Download</a>
       <a href="#instalar">Instalar</a>
       <a href="<?= e(href('entrar')) ?>">Entrar</a>
-      <a class="sm-btn so-android" href="assets/app/fln-transfer.apk?v=9" data-apk>Baixar APK <?= e(app_versao_rotulo()) ?></a>
+      <a class="sm-btn so-android" href="assets/app/fln-transfer.apk?v=10" data-apk>Baixar APK <?= e(app_versao_rotulo()) ?></a>
     </nav>
   </header>
 
@@ -65,7 +65,7 @@ $ano = (int) date('Y');
           <h1>Baixe o aplicativo e entre com o acesso que você já tem.</h1>
           <p>Esta página é só para quem já faz parte da operação. O arquivo é o FLN Transfer <?= e(app_versao_rotulo()) ?>: abre o sistema atual, mostra só as viagens atribuídas a você, o embarque, o desembarque e o seu repasse. Se a versão anterior estiver instalada, confirme a atualização. Não apague o aplicativo antes.</p>
           <div class="sm-hero-actions">
-            <a class="sm-btn so-android" href="assets/app/fln-transfer.apk?v=9" data-apk>Baixar o APK</a>
+            <a class="sm-btn so-android" href="assets/app/fln-transfer.apk?v=10" data-apk>Baixar o APK</a>
             <a class="sm-btn sm-btn-ghost" href="<?= e(href('entrar')) ?>">Já instalei, quero entrar</a>
           </div>
           <p class="sm-ja ja-instalado">Este celular já tem o FLN Transfer. Abra o ícone existente. Se aparecerem dois, apague o que foi criado pelo Chrome.</p>
