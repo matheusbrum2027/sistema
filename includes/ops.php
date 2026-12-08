@@ -1652,7 +1652,7 @@ function ops_dispatch(array &$db, string $action): ?array
                     return ['Esta reserva não está atribuída a você.', ''];
                 }
                 if (embarque_exige_foto('motorista', $old, $new)) {
-                    $fotoErro = embarque_guardar($db['transfers'][$i], $meu);
+                    $fotoErro = embarque_guardar($db['transfers'][$i], $meu, $db);
                     if ($fotoErro !== null) {
                         return [$fotoErro, ''];
                     }

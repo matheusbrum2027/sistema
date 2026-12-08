@@ -209,7 +209,7 @@ function embarque_tem_obrigatorias(int $reservaId, int $motoristaId): bool
 }
 
 /** Grava as fotos deste motorista. Não altera o status. Devolve a mensagem de erro, ou null. */
-function embarque_guardar(array $trip, int $motoristaId): ?string
+function embarque_guardar(array $trip, int $motoristaId, array $db = []): ?string
 {
     if (!viagem_do_motorista($trip, $motoristaId)) {
         return 'Esta reserva não está atribuída a você.';
@@ -246,28 +246,116 @@ function embarque_guardar(array $trip, int $motoristaId): ?string
             return 'Para colocar em andamento, fotografe a frente com a placa, a lateral inteira e a porta do passageiro.';
         }
     }
+    if (!r2_configurado()) {
+        return 'O armazenamento das fotos não está disponível. O status não foi alterado.';
+    }
+    $nome = embarque_nome_motorista($db, $motoristaId);
+    $anteriores = [];
+    foreach (embarque_da_reserva($reservaId, $motoristaId) as $foto) {
+        $anteriores[(string) ($foto['angulo'] ?? '')] = (string) ($foto['objeto'] ?? '');
+    }
     foreach ($enviados as $angulo => $bin) {
+        $chave = embarque_chave($motoristaId, $nome, $reservaId, $angulo, $bin);
+        if (!embarque_objeto_valido($chave, $motoristaId, $reservaId, $angulo)) {
+            return 'Não foi possível organizar a foto. O status não foi alterado.';
+        }
+        if (!r2_enviar($chave, $bin, 'image/jpeg')) {
+            return 'Não foi possível enviar a foto. O status não foi alterado.';
+        }
         try {
             $r = store_rpc('fln_embarque_gravar', [
                 'p_base' => store_base(),
                 'p_reserva' => $reservaId,
                 'p_motorista' => $motoristaId,
                 'p_angulo' => $angulo,
-                'p_foto' => base64_encode($bin),
-            ], 20);
+                'p_objeto' => $chave,
+            ], 12);
         } catch (Throwable) {
-            return 'Não foi possível guardar as fotos. O status não foi alterado.';
+            r2_apagar($chave);
+            return 'Não foi possível registrar a foto. O status não foi alterado.';
         }
         if (!is_array($r) || empty($r['ok'])) {
-            return 'Não foi possível guardar as fotos. O status não foi alterado.';
+            r2_apagar($chave);
+            return 'Não foi possível registrar a foto. O status não foi alterado.';
+        }
+        $antes = $anteriores[$angulo] ?? '';
+        if ($antes !== '' && $antes !== $chave) {
+            r2_apagar($antes);
         }
     }
     return null;
 }
 
-function embarque_url(int $id): string
+function embarque_slug(string $nome): string
 {
-    return 'index.php?p=embarque_foto&id=' . $id;
+    $mapa = [
+        'á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a',
+        'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+        'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+        'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+        'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u',
+        'ç' => 'c', 'ñ' => 'n',
+    ];
+    $nome = strtr(mb_strtolower($nome), $mapa);
+    $nome = preg_replace('/[^a-z0-9]+/', '-', $nome) ?? '';
+    $nome = trim($nome, '-');
+    if ($nome === '') {
+        $nome = 'motorista';
+    }
+    return substr($nome, 0, 40);
+}
+
+function embarque_nome_motorista(array $db, int $motoristaId): string
+{
+    foreach ($db['motoristas'] ?? [] as $mot) {
+        if ((int) ($mot['id'] ?? 0) === $motoristaId) {
+            return (string) ($mot['nome'] ?? '');
+        }
+    }
+    return '';
+}
+
+function embarque_chave(int $motoristaId, string $nome, int $reservaId, string $angulo, string $bin): string
+{
+    $marca = substr(hash('sha256', $bin), 0, 8);
+    return 'motoristas/' . $motoristaId . '-' . embarque_slug($nome) . '/reservas/' . $reservaId . '/' . $angulo . '-' . $marca . '.jpg';
+}
+
+function embarque_objeto_valido(string $objeto, int $motoristaId, int $reservaId, string $angulo): bool
+{
+    if ($motoristaId <= 0 || $reservaId <= 0 || !isset(embarque_angulos()[$angulo])) {
+        return false;
+    }
+    $re = '#^motoristas/' . $motoristaId . '-[a-z0-9-]{1,40}/reservas/' . $reservaId . '/' . preg_quote($angulo, '#') . '-[a-f0-9]{8}\\.jpg$#';
+    return preg_match($re, $objeto) === 1;
+}
+
+function embarque_url_de(array $foto): string
+{
+    $objeto = (string) ($foto['objeto'] ?? '');
+    $mid = (int) ($foto['motorista_id'] ?? 0);
+    $reserva = (int) ($foto['reserva_id'] ?? 0);
+    $angulo = (string) ($foto['angulo'] ?? '');
+    if ($objeto !== '' && embarque_objeto_valido($objeto, $mid, $reserva, $angulo) && r2_configurado()) {
+        return r2_publico($objeto);
+    }
+    $id = (int) ($foto['id'] ?? 0);
+    return $id > 0 ? 'index.php?p=embarque_foto&id=' . $id : '';
+}
+
+function embarque_img(array $foto, string $alt): void
+{
+    $url = embarque_url_de($foto);
+    if ($url === '') {
+        return;
+    }
+    $id = (int) ($foto['id'] ?? 0);
+    $reserva = 'index.php?p=embarque_foto&id=' . $id;
+    $extra = '';
+    if ($id > 0 && $url !== $reserva) {
+        $extra = ' data-embarque-reserva="' . e($reserva) . '" onerror="if(this.dataset.embarqueReserva){var u=this.dataset.embarqueReserva;this.dataset.embarqueReserva=\'\';this.src=u;}"';
+    }
+    echo '<img src="' . e($url) . '" alt="' . e($alt) . '"' . $extra . '>';
 }
 
 function embarque_galeria(array $db, array $trip): void
@@ -291,8 +379,12 @@ function embarque_galeria(array $db, array $trip): void
         foreach ($itens as $foto) {
             $angulo = (string) ($foto['angulo'] ?? '');
             $titulo = (string) ($angulos[$angulo]['titulo'] ?? 'Foto');
-            $id = (int) ($foto['id'] ?? 0);
-            echo '<figure><img src="' . e(embarque_url($id)) . '" alt="' . e($titulo) . '"><figcaption>' . e($titulo) . '</figcaption></figure>';
+            if (embarque_url_de($foto) === '') {
+                continue;
+            }
+            echo '<figure>';
+            embarque_img($foto, $titulo);
+            echo '<figcaption>' . e($titulo) . '</figcaption></figure>';
         }
         echo '</div>';
     }
@@ -305,7 +397,7 @@ function embarque_painel(array $trip): void
     $mid = (int) ($_SESSION['motorista_id'] ?? 0);
     $salvos = [];
     foreach (embarque_da_reserva($reservaId, $mid) as $foto) {
-        $salvos[(string) ($foto['angulo'] ?? '')] = (int) ($foto['id'] ?? 0);
+        $salvos[(string) ($foto['angulo'] ?? '')] = $foto;
     }
     $pronto = true;
     foreach (embarque_angulos() as $angulo => $meta) {
@@ -326,8 +418,10 @@ function embarque_painel(array $trip): void
         $obrigatoria = !empty($meta['obrigatoria']);
         echo '<label class="embarque-card' . ($obrigatoria ? ' is-obrigatoria' : '') . '"' . ($obrigatoria ? ' data-embarque-obrigatoria' : '') . '>';
         echo '<input class="embarque-input" type="file" name="foto_' . e($angulo) . '" accept="image/jpeg,image/png,image/webp" capture="environment">';
-        if (!empty($salvos[$angulo])) {
-            echo '<img src="' . e(embarque_url((int) $salvos[$angulo])) . '" alt="">';
+        if (!empty($salvos[$angulo]) && is_array($salvos[$angulo])) {
+            if (embarque_url_de($salvos[$angulo]) !== '') {
+                embarque_img($salvos[$angulo], '');
+            }
         }
         echo '<span class="embarque-tag">' . ($obrigatoria ? 'Obrigatória' : 'Opcional') . '</span>';
         echo '<b>' . e((string) $meta['titulo']) . '</b>';
@@ -372,6 +466,23 @@ function embarque_responder(): never
     }
     $angulo = (string) ($r['angulo'] ?? '');
     if (!isset(embarque_angulos()[$angulo])) {
+        http_response_code(404);
+        exit;
+    }
+    $objeto = (string) ($r['objeto'] ?? '');
+    $mid = (int) ($r['motorista_id'] ?? 0);
+    $reserva = (int) ($r['reserva_id'] ?? 0);
+    if ($objeto !== '' && embarque_objeto_valido($objeto, $mid, $reserva, $angulo)) {
+        [$code, $remoto] = r2_pedido('GET', $objeto);
+        if ($code === 200 && str_starts_with($remoto, "\xFF\xD8")) {
+            header('Content-Type: image/jpeg');
+            header('Content-Length: ' . strlen($remoto));
+            header('Content-Disposition: inline; filename="embarque-' . $angulo . '.jpg"');
+            header('Cache-Control: private, max-age=300');
+            header('X-Content-Type-Options: nosniff');
+            echo $remoto;
+            exit;
+        }
         http_response_code(404);
         exit;
     }

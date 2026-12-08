@@ -60,6 +60,11 @@ $checar(viagem_do_motorista($tripSete, 8), 'extra 8 tambem esta nesta reserva');
 $checar(!viagem_do_motorista($tripSete, 9), 'motorista 9 nao esta na reserva 10');
 $checar(!viagem_do_motorista($tripOito, 7), 'reserva do motorista 8 nao e do 7');
 $checar(embarque_guardar($tripOito, 7) === 'Esta reserva não está atribuída a você.', 'guardar recusa reserva de outro motorista');
+$checar(embarque_slug('João da Silva') === 'joao-da-silva', 'nome do motorista vira pasta');
+$chave = embarque_chave(7, 'João da Silva', 1042, 'frente', 'foto-de-teste');
+$checar(embarque_objeto_valido($chave, 7, 1042, 'frente'), 'caminho fica na pasta do motorista 7');
+$checar(!embarque_objeto_valido($chave, 8, 1042, 'frente'), 'o mesmo caminho nao vale para o motorista 8');
+$checar(!embarque_objeto_valido('motoristas/7-joao/../8-outro/reservas/1042/frente-aaaaaaaa.jpg', 7, 1042, 'frente'), 'caminho com saida de pasta e recusado');
 
 $tmp = tempnam(sys_get_temp_dir(), 'flnjpg');
 $img = imagecreatetruecolor(640, 480);

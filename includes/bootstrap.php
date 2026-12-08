@@ -42,6 +42,7 @@ require_once __DIR__ . '/drive.php';
 require_once __DIR__ . '/traccar.php';
 require_once __DIR__ . '/rastreio.php';
 require_once __DIR__ . '/integrador.php';
+require_once __DIR__ . '/r2.php';
 require_once __DIR__ . '/embarque.php';
 
 date_default_timezone_set('America/Sao_Paulo');
