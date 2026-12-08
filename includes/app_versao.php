@@ -6,10 +6,15 @@ if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__
     exit;
 }
 
-/** Identidade da publicação que está no ar. A Vercel preenche isso a cada envio ao GitHub. */
+function app_versao_rotulo(): string
+{
+    return '1.8';
+}
+
+/** Identidade da publicação que está no ar. A VPS preenche FLN_COMMIT a cada envio ao GitHub. */
 function app_versao_sha(): string
 {
-    foreach (['VERCEL_GIT_COMMIT_SHA', 'FLN_COMMIT'] as $chave) {
+    foreach (['FLN_COMMIT', 'VERCEL_GIT_COMMIT_SHA'] as $chave) {
         $sha = getenv($chave);
         if (!is_string($sha) || $sha === '') {
             $sha = (string) ($_SERVER[$chave] ?? $_ENV[$chave] ?? '');
@@ -129,13 +134,14 @@ function app_versao_card(): string
     if ($oferta['curta'] === '') {
         return '';
     }
-    $html = '<div class="app-atualizacao"><div><strong>Aplicativo ' . e($oferta['curta']) . '</strong>';
+    $rotulo = app_versao_rotulo();
+    $html = '<div class="app-atualizacao"><div><strong>Aplicativo ' . e($rotulo) . '</strong>';
     if ($oferta['pode']) {
-        $html .= '<small>Nova publicação no ar. Este download vale uma vez e some até a próxima atualização.</small></div>';
+        $html .= '<small>Versão ' . e($rotulo) . ' no ar. Este download vale uma vez e some até a próxima publicação.</small></div>';
         $html .= '<form method="post" action="index.php">' . csrf_fields('baixar_app');
         $html .= '<button class="btn btn-primary" type="submit">Baixar atualização</button></form>';
     } else {
-        $html .= '<small>Esta versão já foi baixada neste acesso. A próxima aparece quando houver outra publicação.</small></div>';
+        $html .= '<small>A versão ' . e($rotulo) . ' já foi baixada neste acesso. A próxima aparece quando houver outra publicação.</small></div>';
     }
     return $html . '</div>';
 }
