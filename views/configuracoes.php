@@ -71,6 +71,46 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
 <section class="card cfg-card">
   <header class="card-h">
     <div>
+      <h2>Página de entrada</h2>
+      <p class="cfg-lead">O que o admin e o motorista veem antes de entrar. Vale para esta operação e pode ser trocado a qualquer momento.</p>
+    </div>
+    <button class="btn btn-sm" type="button" data-cfg-edit>Editar</button>
+  </header>
+  <form method="post" action="index.php" enctype="multipart/form-data" class="form-grid">
+    <?= csrf_fields('save_entrada') ?>
+    <input type="hidden" name="editando" value="0">
+    <fieldset class="cfg-lock">
+      <label class="field full">Frase ao lado do acesso <textarea name="entrada_frase" maxlength="180" placeholder="Reservas, motoristas, veículos e financeiro no mesmo painel."><?= e($s['entrada_frase'] ?? '') ?></textarea></label>
+      <label class="field full">Texto do convite para motorista <input name="entrada_convite" maxlength="80" value="<?= e($s['entrada_convite'] ?? '') ?>" placeholder="Quero ser motorista"></label>
+      <label class="field">Imagem da entrada <input type="file" name="logo_entrada" accept="image/png,image/jpeg,image/webp"></label>
+      <p class="hint full">Sem imagem, a tela usa a marca padrão do sistema. PNG, JPG ou WEBP, até 400 KB. O nome da empresa, acima, entra no título da página.</p>
+      <div class="form-actions full"><button class="btn btn-primary" type="submit">Salvar página de entrada</button></div>
+    </fieldset>
+  </form>
+  <?php
+    $temEntrada = !empty($s['logo_entrada']) || !empty($s['tem_logo_entrada']);
+    $srcEntrada = !empty($s['logo_entrada'])
+        ? (string) $s['logo_entrada']
+        : 'index.php?p=marca&k=logo_entrada&v=' . (int) ($s['marca_v'] ?? 1);
+  ?>
+  <?php if ($temEntrada): ?>
+    <div class="cfg-marcas">
+      <div class="cfg-marca">
+        <img src="<?= e($srcEntrada) ?>" alt="Imagem da página de entrada">
+        <p><strong>Imagem da entrada</strong></p>
+        <form method="post" action="index.php" data-confirm="Remover a imagem da página de entrada?">
+          <?= csrf_fields('remove_logo') ?>
+          <input type="hidden" name="qual" value="logo_entrada">
+          <button class="btn btn-sm" type="submit">Remover</button>
+        </form>
+      </div>
+    </div>
+  <?php endif; ?>
+</section>
+
+<section class="card cfg-card">
+  <header class="card-h">
+    <div>
       <h2>Comprovante</h2>
       <p class="cfg-lead">Texto do cabeçalho e do rodapé impressos no comprovante da reserva.</p>
     </div>

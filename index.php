@@ -81,7 +81,7 @@ if ($pedidoPagina === 'rastreio' && (string) ($_GET['acao'] ?? '') === 'pontos')
 }
 if ((string) ($_GET['p'] ?? '') === 'marca') {
     $chave = (string) ($_GET['k'] ?? '');
-    if (!in_array($chave, ['logo', 'logo_lateral', 'favicon', 'assinatura'], true)) {
+    if (!in_array($chave, ['logo', 'logo_entrada', 'logo_lateral', 'favicon', 'assinatura'], true)) {
         http_response_code(404);
         exit;
     }

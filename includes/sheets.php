@@ -353,7 +353,7 @@ function sheets_config_export(array $db): array
 {
     $pares = [];
     foreach ($db['settings'] as $k => $v) {
-        if (in_array($k, ['sheets_arquivos', 'logo', 'logo_lateral', 'favicon', 'assinatura', 'wa_qr', 'chat_openai_key', 'uazapi_admin_token', 'uazapi_token', 'totp_secret', 'vapid_private', 'ia_operador_token'], true)) {
+        if (in_array($k, ['sheets_arquivos', 'logo', 'logo_entrada', 'logo_lateral', 'favicon', 'assinatura', 'wa_qr', 'chat_openai_key', 'uazapi_admin_token', 'uazapi_token', 'totp_secret', 'vapid_private', 'ia_operador_token'], true)) {
             continue;
         }
         if (str_starts_with($k, 'sheets_')) {

@@ -38,7 +38,7 @@ foreach ($db['automacoes'] as $autoRow) {
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="FLN Transfer">
+  <meta name="apple-mobile-web-app-title" content="<?= e($brand) ?>">
   <?php endif; ?>
   <meta name="robots" content="noindex">
   <title><?= e($route['title']) ?> · <?= e($brand) ?></title>

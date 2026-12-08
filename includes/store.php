@@ -715,7 +715,7 @@ function com_db(string $acao, callable $alterar, bool $leve = false): mixed
         $leve = true;
     }
     $cadastro = [
-        'save_contrato', 'save_conta', 'save_comprovante', 'save_assinatura', 'save_atendente',
+        'save_contrato', 'save_conta', 'save_entrada', 'save_comprovante', 'save_assinatura', 'save_atendente',
         'save_pagamentos', 'save_operacao', 'save_ia_voz', 'save_notificacoes', 'remove_logo',
         'add_automacao', 'update_automacao', 'delete_automacao', 'save_comunicador_autos',
         'add_webhook_dominio', 'update_webhook_dominio', 'delete_webhook_dominio', 'delete_inbox',

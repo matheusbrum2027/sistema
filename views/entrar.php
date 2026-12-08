@@ -22,7 +22,25 @@ if ($exigeCodigo) {
     $ver = (int) ($cap['ver'] ?? 1);
 }
 $acao = $recuperar ? 'recuperar' : ($etapa2fa ? 'login_2fa' : 'login');
-$marca = (string) ($db['settings']['nome'] ?? 'Transfer FLN');
+$marca = trim((string) ($db['settings']['nome'] ?? ''));
+if ($marca === '') {
+    $marca = 'Operação';
+}
+$fraseEntrada = trim((string) ($db['settings']['entrada_frase'] ?? ''));
+if ($fraseEntrada === '') {
+    $fraseEntrada = 'Reservas, motoristas, veículos e financeiro no mesmo painel.';
+}
+$conviteEntrada = trim((string) ($db['settings']['entrada_convite'] ?? ''));
+if ($conviteEntrada === '') {
+    $conviteEntrada = 'Quero ser motorista';
+}
+$logoEntrada = trim((string) ($db['settings']['logo_entrada'] ?? ''));
+if ($logoEntrada === '' && !empty($db['settings']['tem_logo_entrada'])) {
+    $logoEntrada = 'index.php?p=marca&k=logo_entrada&v=' . (int) ($db['settings']['marca_v'] ?? 1);
+}
+if ($logoEntrada === '') {
+    $logoEntrada = 'assets/brand/logo-fln.jpg';
+}
 $acessoNome = '';
 $acessoUsuario = '';
 $acessoToken = strtolower((string) ($_GET['acesso'] ?? ''));
@@ -48,8 +66,8 @@ $segRestantes = 30 - (time() % 30);
 ?>
 <section class="auth-screen">
   <aside class="auth-hero">
-    <img src="assets/brand/logo-fln.jpg" width="640" height="640" alt="<?= e($marca) ?> — Transfer Executivo e Turismo, Florianópolis">
-    <p>Reservas, motoristas, veículos e financeiro no mesmo painel.</p>
+    <img src="<?= e($logoEntrada) ?>" width="640" height="640" alt="<?= e($marca) ?>">
+    <p><?= e($fraseEntrada) ?></p>
   </aside>
   <div class="auth-card">
     <div class="auth-card-top">
@@ -57,7 +75,7 @@ $segRestantes = 30 - (time() % 30);
         <h1><?= e($titulo) ?></h1>
         <?php if (!$etapa2fa): ?>
         <p class="lead"><?= $recuperar ? 'Informe o e-mail da conta. A resposta não indica se o cadastro existe.' : e($leadLogin) ?></p>
-        <?php if (!$recuperar): ?><p class="auth-entrada"><a href="<?= e(href('seja-motorista')) ?>">Quero ser motorista da FLN</a></p><?php endif; ?>
+        <?php if (!$recuperar): ?><p class="auth-entrada"><a href="<?= e(href('seja-motorista')) ?>"><?= e($conviteEntrada) ?></a></p><?php endif; ?>
         <?php endif; ?>
       </div>
       <button class="btn theme-btn" type="button" data-theme-toggle><span data-theme-label>Modo escuro</span></button>

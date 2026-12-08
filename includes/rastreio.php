@@ -299,7 +299,11 @@ function rastreio_post_admin(): void
         }
         $url = rastreio_url((string) ($info['token'] ?? ''));
         $quem = (string) ($info['nome'] ?? '');
-        $texto = "FLN Transfer\n";
+        $empresaMsg = trim((string) ($ajustes['nome'] ?? ''));
+        if ($empresaMsg === '') {
+            $empresaMsg = 'Transfer';
+        }
+        $texto = $empresaMsg . "\n";
         if ($quem !== '') {
             $texto .= $quem . "\n";
         }

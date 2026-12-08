@@ -156,7 +156,7 @@ $nAtivos = count($ativos);
                 <code><?= e($urlMapa) ?></code>
                 <div class="ras-link-acoes">
                   <button class="btn btn-sm" type="button" data-ras-copiar="<?= $id ?>" data-ras-campo="mapa">Copiar</button>
-                  <a class="btn btn-sm" href="<?= e('https://wa.me/?text=' . rawurlencode("FLN Transfer\nAcompanhe a viagem no mapa:\n" . $urlMapa)) ?>" target="_blank" rel="noopener">WhatsApp</a>
+                  <a class="btn btn-sm" href="<?= e('https://wa.me/?text=' . rawurlencode($empresa . "\nAcompanhe a viagem no mapa:\n" . $urlMapa)) ?>" target="_blank" rel="noopener">WhatsApp</a>
                 </div>
               </div>
             <?php endif; ?>

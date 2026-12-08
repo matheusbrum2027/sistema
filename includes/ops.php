@@ -1534,7 +1534,7 @@ function save_image_setting(array &$db, string $fileKey, string $settingKey): ?s
     }
     $encoded = 'data:' . $mime . ';base64,' . base64_encode($bin);
     $ocupado = strlen($encoded);
-    foreach (['logo', 'logo_lateral', 'favicon', 'assinatura'] as $chave) {
+    foreach (['logo', 'logo_entrada', 'logo_lateral', 'favicon', 'assinatura'] as $chave) {
         if ($chave === $settingKey) {
             continue;
         }
@@ -2131,6 +2131,18 @@ function ops_dispatch(array &$db, string $action): ?array
             }
             return [null, 'Dados da conta salvos.'];
 
+        case 'save_entrada':
+            if (post('editando') !== '1') {
+                return ['Clique em Editar antes de alterar a página de entrada.', ''];
+            }
+            $db['settings']['entrada_frase'] = clip(post('entrada_frase'), 180);
+            $db['settings']['entrada_convite'] = clip(post('entrada_convite'), 80);
+            $img = save_image_setting($db, 'logo_entrada', 'logo_entrada');
+            if ($img !== null) {
+                return [$img, ''];
+            }
+            return [null, 'Página de entrada salva.'];
+
         case 'save_comprovante':
             if (post('editando') !== '1') {
                 return ['Clique em Editar antes de alterar estes dados.', ''];
@@ -2274,7 +2286,7 @@ function ops_dispatch(array &$db, string $action): ?array
             return [null, 'Notificações salvas.'];
 
         case 'remove_logo':
-            $key = one_of(post('qual'), ['logo', 'logo_lateral', 'favicon', 'assinatura'], '');
+            $key = one_of(post('qual'), ['logo', 'logo_entrada', 'logo_lateral', 'favicon', 'assinatura'], '');
             if ($key === '') {
                 return ['Imagem não encontrada.', ''];
             }
