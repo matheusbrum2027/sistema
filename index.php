@@ -52,7 +52,7 @@ header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 $geoPainel = (string) ($_GET['p'] ?? '') === 'rastrear' ? 'geolocation=(self)' : 'geolocation=()';
-header('Permissions-Policy: camera=(), microphone=(self), ' . $geoPainel);
+header('Permissions-Policy: camera=(self), microphone=(self), ' . $geoPainel);
 header('Cache-Control: private, no-store');
 $httpsPainel = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
@@ -235,6 +235,10 @@ if ((string) ($_GET['p'] ?? '') === 'aviso') {
         'ultimo' => (int) ($r['ultimo'] ?? $desde),
     ], JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+if ((string) ($_GET['p'] ?? '') === 'embarque_foto') {
+    embarque_responder();
 }
 
 if ((string) ($_GET['p'] ?? '') === 'aviso_apk') {

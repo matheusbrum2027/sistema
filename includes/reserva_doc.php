@@ -519,6 +519,7 @@ function reserva_detalhes(array $db, array $trip): void
     if ($textoObs !== '') {
         echo '<section class="ficha-card"><h3>Observações</h3><div class="ficha-texto"><div>' . reserva_texto_html($textoObs) . '</div></div></section>';
     }
+    embarque_galeria($db, $trip);
     echo '</div>';
 }
 
@@ -1258,11 +1259,12 @@ function reserva_dialogos(array $db, array $trip, bool $admin, string $contexto 
           <?php endif; ?>
         <?php else: ?>
           <button class="btn dlg-voltar" type="button" data-close-dialog>Voltar</button>
-          <form class="dlg-status" method="post" action="index.php" data-confirm="Alterar o status da reserva #<?= $id ?>?">
+          <form class="dlg-status" method="post" action="index.php" enctype="multipart/form-data" data-confirm="Alterar o status da reserva #<?= $id ?>?">
             <?= csrf_fields('set_transfer_status') ?>
             <input type="hidden" name="id" value="<?= $id ?>">
+            <?php embarque_painel($trip); ?>
             <label class="dlg-status-rotulo">Status
-              <select class="dlg-status-sel" name="status">
+              <select class="dlg-status-sel" name="status" data-status-inicial="<?= e((string) ($trip['status'] ?? '')) ?>">
                 <?php foreach (['pendente' => 'Pendente', 'reserva' => 'Reservada', 'andamento' => 'Em andamento', 'concluida' => 'Concluída', 'noshow' => 'No-show', 'cancelada' => 'Cancelada'] as $k => $lab): ?>
                   <option value="<?= e($k) ?>"<?= ($trip['status'] ?? '') === $k ? ' selected' : '' ?>><?= e($lab) ?></option>
                 <?php endforeach; ?>

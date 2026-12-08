@@ -1645,13 +1645,19 @@ function ops_dispatch(array &$db, string $action): ?array
             if (post('confirmar') !== 'sim') {
                 return ['Confirme a mudança de status para continuar.', ''];
             }
+            $old = (string) $db['transfers'][$i]['status'];
             if (($_SESSION['role'] ?? 'admin') === 'motorista') {
                 $meu = (int) ($_SESSION['motorista_id'] ?? 0);
                 if (!viagem_do_motorista($db['transfers'][$i], $meu)) {
                     return ['Esta reserva não está atribuída a você.', ''];
                 }
+                if (embarque_exige_foto('motorista', $old, $new)) {
+                    $fotoErro = embarque_guardar($db['transfers'][$i], $meu);
+                    if ($fotoErro !== null) {
+                        return [$fotoErro, ''];
+                    }
+                }
             }
-            $old = (string) $db['transfers'][$i]['status'];
             $db['transfers'][$i]['status'] = $new;
             apply_status_side_effects($db, $db['transfers'][$i], $old, $new);
             aviso_mudanca_status($db, $db['transfers'][$i], $old, $new);

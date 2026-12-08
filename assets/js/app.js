@@ -995,11 +995,113 @@
     if (rolagem) campo.scrollIntoView({ block: 'center', inline: 'nearest' });
     campo.focus({ preventScroll: true });
   }, true);
+  function embarquePainel(form) {
+    return form.querySelector('[data-embarque]');
+  }
+  function embarqueAbrir(form) {
+    const sel = form.querySelector('select[name="status"]');
+    const painel = embarquePainel(form);
+    if (!sel || !painel) return;
+    const abrir = sel.value === 'andamento' && sel.value !== sel.dataset.statusInicial;
+    painel.hidden = !abrir;
+    if (abrir) painel.scrollIntoView({ block: 'nearest' });
+  }
+  function embarquePronto(form) {
+    const sel = form.querySelector('select[name="status"]');
+    const painel = embarquePainel(form);
+    if (!sel || !painel || sel.value !== 'andamento' || sel.value === sel.dataset.statusInicial) return true;
+    if (painel.dataset.embarquePronto === '1') return true;
+    const faltam = [...painel.querySelectorAll('[data-embarque-obrigatoria]')].filter((card) => {
+      const input = card.querySelector('input[type="file"]');
+      if (!(input instanceof HTMLInputElement) || input.dataset.comprimindo === '1') return true;
+      return !(input.files && input.files.length > 0);
+    });
+    return faltam.length === 0;
+  }
+  function embarqueAviso(form, texto) {
+    const aviso = embarquePainel(form)?.querySelector('[data-embarque-aviso]');
+    if (!(aviso instanceof HTMLElement)) return;
+    aviso.hidden = texto === '';
+    aviso.textContent = texto;
+  }
+  function embarqueComprimir(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * escala));
+        canvas.height = Math.max(1, Math.round(img.height * escala));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+          URL.revokeObjectURL(url);
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          resolve(new File([blob], 'embarque.jpg', { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.72);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  }
+  document.addEventListener('change', (event) => {
+    const sel = event.target;
+    if (sel instanceof HTMLSelectElement && sel.classList.contains('dlg-status-sel')) {
+      const form = sel.form;
+      if (form) {
+        embarqueAviso(form, '');
+        embarqueAbrir(form);
+      }
+      return;
+    }
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.classList.contains('embarque-input')) return;
+    const card = input.closest('.embarque-card');
+    const file = input.files && input.files[0];
+    if (!card || !file) return;
+    input.dataset.comprimindo = '1';
+    embarqueComprimir(file).then((foto) => {
+      delete input.dataset.comprimindo;
+      if (foto !== file && typeof DataTransfer !== 'undefined') {
+        const lista = new DataTransfer();
+        lista.items.add(foto);
+        input.files = lista.files;
+      }
+      let previa = card.querySelector('img');
+      if (!previa) {
+        previa = document.createElement('img');
+        previa.alt = '';
+        card.prepend(previa);
+      }
+      previa.src = URL.createObjectURL(foto);
+      card.classList.add('is-pronta');
+      const form = input.form;
+      if (form) embarqueAviso(form, '');
+    });
+  });
   document.addEventListener('submit', (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (form.dataset.busy === '1') {
       event.preventDefault();
+      return;
+    }
+    if (form.classList.contains('dlg-status') && !embarquePronto(form)) {
+      event.preventDefault();
+      embarqueAbrir(form);
+      embarqueAviso(form, 'Fotografe a frente com a placa, a lateral inteira e a porta do passageiro.');
       return;
     }
     if (form.classList.contains('com-form') && form.dataset.confirmed !== '1') {
