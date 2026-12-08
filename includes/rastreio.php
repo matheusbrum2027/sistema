@@ -347,12 +347,23 @@ function rastreio_publico_responder(): void
     }
     try {
         if ($acao === 'ping') {
+            $lat = (float) ($_POST['lat'] ?? 0);
+            $lng = (float) ($_POST['lng'] ?? 0);
+            $precisao = (float) ($_POST['precisao'] ?? 0);
             $resp = store_rpc('fln_rastreio_ping', [
                 'p_token' => $token,
-                'p_lat' => (float) ($_POST['lat'] ?? 0),
-                'p_lng' => (float) ($_POST['lng'] ?? 0),
-                'p_precisao' => (float) ($_POST['precisao'] ?? 0),
+                'p_lat' => $lat,
+                'p_lng' => $lng,
+                'p_precisao' => $precisao,
             ], 8);
+            $uid = '';
+            if (is_array($resp)) {
+                $uid = trim((string) ($resp['traccar_uid'] ?? ''));
+                unset($resp['traccar_uid']);
+            }
+            if ($uid !== '' && is_array($resp) && !empty($resp['ok']) && !isset($resp['erro'])) {
+                traccar_posicao_enviar($uid, $lat, $lng, $precisao > 0 ? $precisao : null, time());
+            }
         } elseif ($acao === 'fim') {
             $resp = store_rpc('fln_rastreio_fim', ['p_token' => $token], 8);
         } else {

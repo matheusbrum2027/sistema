@@ -479,6 +479,33 @@ $nAtivos = count($ativos);
     window.__rasTimer = 0;
     mapaId = 0;
   };
+  let folhaLeaflet = null;
+  const carregarLeaflet = () => {
+    if (window.L) return Promise.resolve();
+    if (folhaLeaflet) return folhaLeaflet;
+    folhaLeaflet = new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-fln-leaflet]')) {
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'assets/vendor/leaflet/leaflet.css?v=2';
+        css.setAttribute('data-fln-leaflet', '1');
+        document.head.appendChild(css);
+      }
+      const script = document.createElement('script');
+      script.src = 'assets/vendor/leaflet/leaflet.js?v=2';
+      script.onload = () => (window.L ? resolve() : reject());
+      script.onerror = () => {
+        folhaLeaflet = null;
+        reject();
+      };
+      document.head.appendChild(script);
+    });
+    return folhaLeaflet;
+  };
+  const ajustarMapa = () => {
+    if (!mapa) return;
+    mapa.invalidateSize();
+  };
   const desenhar = (pontos) => {
     if (!window.L) {
       nota.textContent = 'O mapa não carregou. Atualize a página.';
@@ -488,6 +515,7 @@ $nAtivos = count($ativos);
     if (!mapa) {
       mapa = L.map(el, { zoomControl: true });
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
         attribution: '&copy; OpenStreetMap',
         referrerPolicy: 'strict-origin-when-cross-origin'
       }).addTo(mapa);
@@ -497,7 +525,7 @@ $nAtivos = count($ativos);
     if (!pontos.length) {
       mapa.setView([-27.595, -48.548], 11);
       nota.textContent = 'Ainda sem pontos. O trajeto entra quando a pessoa toca em iniciar viagem.';
-      setTimeout(() => mapa.invalidateSize(), 60);
+      setTimeout(ajustarMapa, 80);
       return;
     }
     const coords = pontos.map((p) => [Number(p[0]), Number(p[1])]);
@@ -507,7 +535,8 @@ $nAtivos = count($ativos);
     }).addTo(mapa);
     mapa.fitBounds(trilha.getBounds().pad(0.25));
     nota.textContent = coords.length === 1 ? '1 ponto recebido.' : coords.length + ' pontos no trajeto.';
-    setTimeout(() => mapa.invalidateSize(), 60);
+    setTimeout(ajustarMapa, 80);
+    setTimeout(ajustarMapa, 320);
   };
   const puxar = async () => {
     if (!mapaId) return;
@@ -536,7 +565,13 @@ $nAtivos = count($ativos);
       document.getElementById('ras-mapa-titulo').textContent = ficha.nome || 'Acompanhar';
       meta.textContent = ficha.quando || '';
       if (!dlgMapa.open) dlgMapa.showModal();
-      puxar();
+      nota.textContent = 'Abrindo o mapa…';
+      carregarLeaflet().then(() => {
+        puxar();
+        setTimeout(ajustarMapa, 120);
+      }).catch(() => {
+        nota.textContent = 'O mapa não carregou. Atualize a página.';
+      });
       if (ficha.status === 'aguardando' || ficha.status === 'ao_vivo') {
         timer = setInterval(puxar, 8000);
         window.__rasTimer = timer;

@@ -202,43 +202,58 @@ function traccar_posicao_enviar(string $uid, float $lat, float $lng, ?float $pre
     if ($base === '') {
         return false;
     }
-    $url = $base . '/?id=' . urlencode($uid)
+    $consulta = 'id=' . urlencode($uid)
         . '&lat=' . urlencode((string) $lat)
         . '&lon=' . urlencode((string) $lng);
     if ($precisao !== null) {
-        $url .= '&accuracy=' . urlencode((string) $precisao);
+        $consulta .= '&accuracy=' . urlencode((string) $precisao);
     }
     if ($timestamp !== null) {
-        $url .= '&timestamp=' . $timestamp;
+        $consulta .= '&timestamp=' . $timestamp;
     }
+    $destinos = [$base . '/?' . $consulta];
+    if (!str_contains($base, 'felipe_traccar')) {
+        $destinos[] = 'http://felipe_traccar:5055/?' . $consulta;
+    }
+    $ultimo = 0;
+    foreach ($destinos as $url) {
+        $ultimo = traccar_geo_http($url);
+        if ($ultimo === 200) {
+            return true;
+        }
+    }
+    error_log('fln traccar GET geo http=' . $ultimo);
+    return false;
+}
+
+function traccar_geo_http(string $url): int
+{
     try {
         $ch = curl_init($url);
         if ($ch === false) {
-            error_log('fln traccar GET geo http=0');
-            return false;
+            return 0;
         }
+        $https = str_starts_with($url, 'https://');
         curl_setopt_array($ch, [
             CURLOPT_HTTPGET => true,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 3,
+            CURLOPT_TIMEOUT => 4,
             CURLOPT_CONNECTTIMEOUT => 3,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_SSL_VERIFYPEER => $https,
+            CURLOPT_SSL_VERIFYHOST => $https ? 2 : 0,
         ]);
-        if (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
+        if ($https && PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) {
             curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
         }
         $bruto = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
-        if ($bruto === false || $status !== 200) {
-            error_log('fln traccar GET geo http=' . $status);
-            return false;
+        if ($bruto === false) {
+            return 0;
         }
-        return true;
+        return $status;
     } catch (Throwable) {
-        error_log('fln traccar GET geo http=0');
-        return false;
+        return 0;
     }
 }
 
