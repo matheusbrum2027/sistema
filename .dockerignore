@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+*.csv
+android
+mobile/android
+backup
+.vercel
+scripts/pdf_preview
+**/*.jks
+**/keystore.properties
