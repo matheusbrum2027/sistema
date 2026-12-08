@@ -24,7 +24,8 @@ view_head(
             <?php $sid = (int) ($row['id'] ?? 0); ?>
             <tr>
               <td><?= e((string) ($row['criado_em'] ?? '')) ?></td>
-              <td><?= e((string) ($row['cliente'] ?? '')) ?><div class="hint"><?= e((string) ($row['telefone'] ?? '')) ?> <?= e((string) ($row['email'] ?? '')) ?></div></td>
+              <?php $canal = trim((string) ((is_array($row['dados'] ?? null) ? $row['dados'] : [])['plataforma'] ?? '')); ?>
+              <td><?= e((string) ($row['cliente'] ?? '')) ?><div class="hint"><?= $canal !== '' ? e($canal) . ' · ' : '' ?><?= e((string) ($row['telefone'] ?? '')) ?> <?= e((string) ($row['email'] ?? '')) ?></div></td>
               <td><?= e((string) ($row['origem'] ?? '')) ?> → <?= e((string) ($row['destino'] ?? '')) ?></td>
               <td><?= e((string) ($row['data'] ?? '')) ?> <?= e((string) ($row['hora'] ?? '')) ?></td>
               <td><?= e(brl((float) ($row['valor'] ?? 0))) ?></td>

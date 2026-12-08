@@ -2143,6 +2143,9 @@ function ops_dispatch(array &$db, string $action): ?array
             }
             return [null, 'Página de entrada salva.'];
 
+        case 'integracao_salvar':
+            return integrador_salvar($db);
+
         case 'save_comprovante':
             if (post('editando') !== '1') {
                 return ['Clique em Editar antes de alterar estes dados.', ''];

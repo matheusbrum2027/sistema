@@ -102,6 +102,7 @@ function navigation(): array
                     'label' => 'Sistema',
                     'icon' => 'gear',
                     'items' => [
+                        nav_item('integrador', 'Integrador', 'zap', 'Reservas que chegam de outras plataformas.', 'views/integrador.php'),
                         nav_item('configuracoes', 'Configurações', 'sliders', 'Dados da empresa e da operação.', 'views/configuracoes.php'),
                         nav_item('funcionarios', 'Funcionários', 'users', 'Acessos ao painel. O administrador master não pode ser removido.', 'views/funcionarios.php'),
                         nav_item('automacoes', 'Automações', 'zap', 'Regras locais disparadas pela mudança de status das viagens.', 'views/automacoes.php'),

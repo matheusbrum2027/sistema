@@ -73,7 +73,7 @@ function paginas_financeiras(): array
 
 function paginas_somente_master(): array
 {
-    return ['funcionarios', 'configuracoes'];
+    return ['funcionarios', 'configuracoes', 'integrador'];
 }
 
 function acao_financeira(string $acao): bool
@@ -92,6 +92,7 @@ function acao_somente_master(string $acao): bool
     return in_array($acao, [
         'save_settings',
         'save_entrada',
+        'integracao_salvar',
         'save_ia_voz',
         'funcionario_salvar',
         'funcionario_apagar',

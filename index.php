@@ -112,6 +112,9 @@ if ((string) ($_GET['p'] ?? '') === 'marca') {
 if (isset($_GET['hook'])) {
     handle_public_hook((string) $_GET['hook']);
 }
+if (isset($_GET['integracao'])) {
+    integrador_receber((string) $_GET['integracao']);
+}
 if ((string) ($_GET['drive'] ?? '') === 'conectar') {
     drive_oauth_start_public();
 }
