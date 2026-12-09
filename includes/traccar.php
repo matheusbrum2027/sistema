@@ -6,17 +6,30 @@ if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__
     exit;
 }
 
+/**
+ * Arquivo: includes/traccar.php
+ * Liga com: rastreio.php (share e ping GPS), env_valor (TRACCAR_*)
+ * Por que existe: Cliente da API Traccar — devices, posições REST e endpoint geo para celular do motorista/cliente.
+ */
+
+/** Para que serve: Indica se URL e token Traccar estão configurados. Onde entra: Guardas antes de qualquer chamada HTTP. Por que existe: Falha silenciosa quando integração está desligada. */
 function traccar_ativo(): bool
 {
     return env_valor('TRACCAR_URL') !== '' && env_valor('TRACCAR_TOKEN') !== '';
 }
 
+/** Para que serve: URL base do servidor Traccar sem barra final. Onde entra: Montagem de /api e links públicos. Por que existe: Evita URLs duplicadas ou inválidas. */
 function traccar_base(): string
 {
     return rtrim(env_valor('TRACCAR_URL'), '/');
 }
 
-/** @return array{ok:bool,status:int,dados:?array,texto:string} */
+/**
+ * Para que serve: Request autenticado à API REST /api do Traccar (JSON ou form).
+ * Onde entra: CRUD de devices, posições e compartilhamento.
+ * Por que existe: Camada única de curl, timeout e tratamento de erro.
+ * @return array{ok:bool,status:int,dados:?array,texto:string}
+ */
 function traccar_http(string $metodo, string $caminho, ?array $corpo = null, int $timeout = 5, string $formato = 'json'): array
 {
     $vazio = ['ok' => false, 'status' => 0, 'dados' => null, 'texto' => ''];
@@ -85,6 +98,7 @@ function traccar_http(string $metodo, string $caminho, ?array $corpo = null, int
     return ['ok' => true, 'status' => $status, 'dados' => $dados, 'texto' => ''];
 }
 
+/** Para que serve: Registra falhas HTTP no error_log sem vazar token. Onde entra: traccar_http e geo quando status ruim. Por que existe: Diagnóstico em produção. */
 function traccar_log(string $metodo, string $caminho, int $status): void
 {
     $rota = parse_url($caminho, PHP_URL_PATH);
@@ -92,11 +106,13 @@ function traccar_log(string $metodo, string $caminho, int $status): void
     error_log('fln traccar ' . $metodo . ' ' . $rota . ' http=' . $status);
 }
 
+/** Para que serve: uniqueId aleatório para device Traccar (prefixo trk). Onde entra: rastreio_traccar_anexar ao criar link. Por que existe: Identificador estável no protocolo geo. */
 function traccar_uid_gerar(): string
 {
     return 'trk' . bin2hex(random_bytes(16));
 }
 
+/** Para que serve: POST /devices e retorna id numérico. Onde entra: Novo rastreio por reserva. Por que existe: Um device por viagem no Traccar. */
 function traccar_device_criar(string $nome, string $uid): ?int
 {
     if (!traccar_ativo() || $nome === '' || $uid === '') {
@@ -105,6 +121,7 @@ function traccar_device_criar(string $nome, string $uid): ?int
     $resp = traccar_http('POST', '/devices', [
         'name' => $nome,
         'uniqueId' => $uid,
+        'category' => 'car',
     ]);
     if (!$resp['ok'] || !is_array($resp['dados'])) {
         return null;
@@ -113,6 +130,7 @@ function traccar_device_criar(string $nome, string $uid): ?int
     return $id > 0 ? $id : null;
 }
 
+/** Para que serve: Marca device como disabled no Traccar. Onde entra: Encerramento de rastreio (quando usado). Por que existe: Impede novas posições sem apagar histórico. */
 function traccar_device_desativar(int $deviceId): bool
 {
     if (!traccar_ativo() || $deviceId <= 0) {
@@ -128,6 +146,7 @@ function traccar_device_desativar(int $deviceId): bool
     return $gravado['ok'];
 }
 
+/** Para que serve: Gera token de link público de acompanhamento com expiração UTC. Onde entra: Criação do rastreio no painel admin. Por que existe: Cliente/motorista abrem mapa Traccar sem login. */
 function traccar_device_compartilhar(int $deviceId, DateTimeInterface $expira): ?string
 {
     if (!traccar_ativo() || $deviceId <= 0) {
@@ -158,6 +177,7 @@ function traccar_device_compartilhar(int $deviceId, DateTimeInterface $expira): 
     return $token;
 }
 
+/** Para que serve: Extrai e valida token puro da resposta de share (JSON ou texto). Onde entra: traccar_device_compartilhar. Por que existe: APIs Traccar variam o formato da resposta. */
 function traccar_share_ler(string $texto): ?string
 {
     $texto = trim($texto);
@@ -173,6 +193,7 @@ function traccar_share_ler(string $texto): ?string
     return $texto;
 }
 
+/** Para que serve: URL ?token= para o mapa web do Traccar. Onde entra: rastreio_mapa_url e WhatsApp. Por que existe: Link copiável para acompanhar o carro. */
 function traccar_link_acompanhar(string $shareToken): string
 {
     $base = traccar_base();
@@ -182,6 +203,7 @@ function traccar_link_acompanhar(string $shareToken): string
     return $base . '/?token=' . urlencode($shareToken);
 }
 
+/** Para que serve: DELETE definitivo do device. Onde entra: Limpeza pontual (raro). Por que existe: Remover device órfão no servidor. */
 function traccar_device_apagar(int $deviceId): bool
 {
     if (!traccar_ativo() || $deviceId <= 0) {
@@ -190,7 +212,8 @@ function traccar_device_apagar(int $deviceId): bool
     return traccar_http('DELETE', '/devices/' . $deviceId)['ok'];
 }
 
-function traccar_posicao_enviar(string $uid, float $lat, float $lng, ?float $precisao = null, ?int $timestamp = null): bool
+/** Para que serve: Envia lat/lon ao listener geo (TRACCAR_GEO_URL) no ping do celular. Onde entra: rastreio_publico_responder ação ping. Por que existe: Posição em tempo real sem app Traccar nativo. */
+function traccar_posicao_enviar(string $uid, float $lat, float $lng, ?float $precisao = null, ?int $timestamp = null, ?float $nos = null, ?float $rumo = null): bool
 {
     if (!traccar_ativo() || $uid === '' || !function_exists('curl_init')) {
         return false;
@@ -211,6 +234,12 @@ function traccar_posicao_enviar(string $uid, float $lat, float $lng, ?float $pre
     if ($timestamp !== null) {
         $consulta .= '&timestamp=' . $timestamp;
     }
+    if ($nos !== null && $nos >= 0) {
+        $consulta .= '&speed=' . urlencode((string) round($nos, 2));
+    }
+    if ($rumo !== null && $rumo >= 0 && $rumo <= 360) {
+        $consulta .= '&bearing=' . urlencode((string) round($rumo, 1));
+    }
     $destinos = [$base . '/?' . $consulta];
     if (!str_contains($base, 'felipe_traccar')) {
         $destinos[] = 'http://felipe_traccar:5055/?' . $consulta;
@@ -226,6 +255,7 @@ function traccar_posicao_enviar(string $uid, float $lat, float $lng, ?float $pre
     return false;
 }
 
+/** Para que serve: GET simples ao endpoint geo e retorna HTTP code. Onde entra: traccar_posicao_enviar (fallback Docker). Por que existe: Tentativa alternativa de URL interna. */
 function traccar_geo_http(string $url): int
 {
     try {
@@ -257,7 +287,12 @@ function traccar_geo_http(string $url): int
     }
 }
 
-/** @return array{lat:float,lng:float,velocidade:float,hora:string}|null */
+/**
+ * Para que serve: Lê última posição conhecida do device via API.
+ * Onde entra: Painel/admin se precisar conferir GPS no servidor.
+ * Por que existe: Consulta oficial quando não há ping recente no store.
+ * @return array{lat:float,lng:float,velocidade:float,hora:string}|null
+ */
 function traccar_ultima_posicao(int $deviceId): ?array
 {
     if (!traccar_ativo() || $deviceId <= 0) {

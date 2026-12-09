@@ -6,11 +6,21 @@ if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__
     exit;
 }
 
+/**
+ * Arquivo: includes/rastreio.php
+ * Liga com: traccar.php, store_rpc, uazapi, views/rastreio.php e rastrear.php
+ * Por que existe: Ciclo de vida do link de rastreio (criar, ping GPS, comunicar WhatsApp, histórico).
+ */
 function rastreio_url(string $token): string
 {
     return rtrim(base_url(), '/') . '/' . href('rastrear', ['t' => $token]);
 }
 
+/**
+ * Para que serve: Mensagem amigável por código de exceção.
+ * Onde entra: Flash após POST admin.
+ * Por que existe: Usuário entende regra de negócio.
+ */
 function rastreio_erro(string $codigo): string
 {
     return match ($codigo) {
@@ -24,6 +34,11 @@ function rastreio_erro(string $codigo): string
     };
 }
 
+/**
+ * Para que serve: Extrai código conhecido da mensagem Throwable.
+ * Onde entra: Catch em rastreio_post_admin.
+ * Por que existe: Mapeia erro técnico para rastreio_erro.
+ */
 function rastreio_codigo(Throwable $e): string
 {
     $msg = $e->getMessage();
@@ -35,11 +50,21 @@ function rastreio_codigo(Throwable $e): string
     return '';
 }
 
+/**
+ * Para que serve: Confere sessão admin.
+ * Onde entra: POST e JSON do painel.
+ * Por que existe: Só staff gerencia links.
+ */
 function rastreio_admin(): bool
 {
     return !empty($_SESSION['auth']) && (($_SESSION['role'] ?? '') === 'admin');
 }
 
+/**
+ * Para que serve: Carrega futuras/ativos/histórico via RPC.
+ * Onde entra: views/rastreio.php.
+ * Por que existe: Dados vêm do Supabase/store.
+ */
 function rastreio_painel(): array
 {
     $vazio = ['ok' => false, 'futuras' => [], 'ativos' => [], 'historico' => []];
@@ -60,6 +85,11 @@ function rastreio_painel(): array
     return $resp;
 }
 
+/**
+ * Para que serve: Duração em minutos entre dois ISO.
+ * Onde entra: Colunas do histórico.
+ * Por que existe: Mostra tempo de viagem.
+ */
 function rastreio_minutos(?string $inicio, ?string $fim): int
 {
     if ($inicio === null || trim($inicio) === '') {
@@ -75,11 +105,21 @@ function rastreio_minutos(?string $inicio, ?string $fim): int
     return $seg > 0 ? (int) floor($seg / 60) : 0;
 }
 
+/**
+ * Para que serve: Formata quilometragem pt-BR.
+ * Onde entra: Tabela de histórico.
+ * Por que existe: Consistência visual.
+ */
 function rastreio_km_txt(mixed $km): string
 {
     return number_format((float) $km, 2, ',', '.');
 }
 
+/**
+ * Para que serve: Data/hora SP a partir de ISO.
+ * Onde entra: Lista de links.
+ * Por que existe: Legível no painel.
+ */
 function rastreio_quando_curto(?string $iso): string
 {
     if ($iso === null || trim($iso) === '') {
@@ -94,6 +134,11 @@ function rastreio_quando_curto(?string $iso): string
     return $d->format('d/m/Y, H:i');
 }
 
+/**
+ * Para que serve: Converte Y-m-d H:i legado para d/m.
+ * Onde entra: Dados antigos do store.
+ * Por que existe: Compatibilidade de formato.
+ */
 function rastreio_quando_legivel(string $iso): string
 {
     if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?$/', trim($iso), $m)) {
@@ -102,6 +147,11 @@ function rastreio_quando_legivel(string $iso): string
     return $m[3] . '/' . $m[2] . '/' . $m[1] . (isset($m[4]) ? ' ' . $m[4] : '');
 }
 
+/**
+ * Para que serve: Próxima perna ida/volta futura.
+ * Onde entra: Seleção de reserva.
+ * Por que existe: Saber qual horário manda no Traccar.
+ */
 function rastreio_proxima(array $item): array
 {
     $agora = (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d H:i');
@@ -120,6 +170,11 @@ function rastreio_proxima(array $item): array
     return ['quando' => $ida, 'perna' => 'ida'];
 }
 
+/**
+ * Para que serve: Status humano (ao vivo, aguardando…).
+ * Onde entra: Cards de links ativos.
+ * Por que existe: Leitura rápida da operação.
+ */
 function rastreio_frase(array $row): string
 {
     $status = (string) ($row['status'] ?? '');
@@ -137,6 +192,11 @@ function rastreio_frase(array $row): string
     return 'Encerrado';
 }
 
+/**
+ * Para que serve: Enriquece reservas futuras com motoristas.
+ * Onde entra: Formulário criar link.
+ * Por que existe: Dropdown com contexto.
+ */
 function rastreio_catalogo(array $db, array $futuras): array
 {
     $mots = [];
@@ -177,6 +237,11 @@ function rastreio_catalogo(array $db, array $futuras): array
     return $saida;
 }
 
+/**
+ * Para que serve: Expiração share (+6h viagem ou +24h fallback).
+ * Onde entra: traccar_device_compartilhar.
+ * Por que existe: Token não fica aberto eternamente.
+ */
 function rastreio_traccar_expira(string $quando): DateTimeImmutable
 {
     $tz = new DateTimeZone('America/Sao_Paulo');
@@ -190,6 +255,11 @@ function rastreio_traccar_expira(string $quando): DateTimeImmutable
     return (new DateTimeImmutable('now', $tz))->modify('+24 hours');
 }
 
+/**
+ * Para que serve: Link Traccar a partir do token salvo.
+ * Onde entra: Botão abrir mapa no painel.
+ * Por que existe: Valida token antes de montar URL.
+ */
 function rastreio_mapa_url(array $row): string
 {
     $token = trim((string) ($row['traccar'] ?? ''));
@@ -199,6 +269,11 @@ function rastreio_mapa_url(array $row): string
     return traccar_link_acompanhar($token);
 }
 
+/**
+ * Para que serve: Cria device+share e grava no store.
+ * Onde entra: Após fln_rastreio_criar.
+ * Por que existe: Amarra GPS Traccar ao registro local.
+ */
 function rastreio_traccar_anexar(int $id, int $reserva, string $quando): void
 {
     if ($id <= 0 || $reserva <= 0 || !traccar_ativo()) {
@@ -226,6 +301,11 @@ function rastreio_traccar_anexar(int $id, int $reserva, string $quando): void
     }
 }
 
+/**
+ * Para que serve: Trata criar/encerrar/comunicar com CSRF.
+ * Onde entra: index.php antes da view.
+ * Por que existe: Mutations centralizadas.
+ */
 function rastreio_post_admin(): void
 {
     $acao = (string) post('action');
@@ -334,6 +414,11 @@ function rastreio_post_admin(): void
     }
 }
 
+/**
+ * Para que serve: JSON ping/fim do celular.
+ * Onde entra: Rota AJAX rastrear.
+ * Por que existe: Envia posição ao store e Traccar.
+ */
 function rastreio_publico_responder(): void
 {
     header('Content-Type: application/json; charset=utf-8');
@@ -350,6 +435,9 @@ function rastreio_publico_responder(): void
             $lat = (float) ($_POST['lat'] ?? 0);
             $lng = (float) ($_POST['lng'] ?? 0);
             $precisao = (float) ($_POST['precisao'] ?? 0);
+            $ms = isset($_POST['velocidade']) ? (float) $_POST['velocidade'] : -1.0;
+            $rumo = isset($_POST['rumo']) ? (float) $_POST['rumo'] : -1.0;
+            $nos = $ms >= 0 ? $ms * 1.943844 : null;
             $resp = store_rpc('fln_rastreio_ping', [
                 'p_token' => $token,
                 'p_lat' => $lat,
@@ -362,7 +450,15 @@ function rastreio_publico_responder(): void
                 unset($resp['traccar_uid']);
             }
             if ($uid !== '' && is_array($resp) && !empty($resp['ok']) && !isset($resp['erro'])) {
-                traccar_posicao_enviar($uid, $lat, $lng, $precisao > 0 ? $precisao : null, time());
+                traccar_posicao_enviar(
+                    $uid,
+                    $lat,
+                    $lng,
+                    $precisao > 0 ? $precisao : null,
+                    time(),
+                    $nos,
+                    $rumo >= 0 ? $rumo : null
+                );
             }
         } elseif ($acao === 'fim') {
             $resp = store_rpc('fln_rastreio_fim', ['p_token' => $token], 8);
@@ -378,6 +474,11 @@ function rastreio_publico_responder(): void
     }
 }
 
+/**
+ * Para que serve: JSON trajeto para admin.
+ * Onde entra: Gráfico/mapa do histórico.
+ * Por que existe: Só admin vê pontos.
+ */
 function rastreio_json_pontos(): void
 {
     header('Content-Type: application/json; charset=utf-8');
@@ -396,6 +497,11 @@ function rastreio_json_pontos(): void
     }
 }
 
+/**
+ * Para que serve: Carrega estado do link pelo token.
+ * Onde entra: views/rastrear.php.
+ * Por que existe: Página pública sem login.
+ */
 function rastreio_publico(string $token): array
 {
     if (!preg_match('/^[a-f0-9]{48}$/', $token)) {

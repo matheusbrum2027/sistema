@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 defined('APP') || exit;
+/**
+ * Tela: rastreio em tempo real pelo link público (iniciar/encerrar viagem e enviar geolocalização).
+ * Quem abre: motorista ou passageiro com token via index.php?p=rastrear&t=… (POST JSON no index).
+ * Liga com: rastreio_publico(), rastreio_publico_responder(); página autônoma sem layout do painel.
+ */
+// Valida o token e decide se o link ainda aceita localização.
 $token = strtolower(trim((string) ($_GET['t'] ?? '')));
 $info = rastreio_publico($token);
 $ok = !empty($info['ok']);
@@ -66,6 +72,20 @@ $fechado = in_array($status, ['concluido', 'encerrado'], true);
         const stop = document.getElementById('ras-stop');
         let watch = 0;
         let ultimo = 0;
+        let anterior = null;
+        const metros = (aLat, aLng, bLat, bLng) => {
+          const r = Math.PI / 180;
+          const dLat = (bLat - aLat) * r;
+          const dLng = (bLng - aLng) * r;
+          const s = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2;
+          return 6371000 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+        };
+        const rumoDe = (aLat, aLng, bLat, bLng) => {
+          const r = Math.PI / 180;
+          const y = Math.sin((bLng - aLng) * r) * Math.cos(bLat * r);
+          const x = Math.cos(aLat * r) * Math.sin(bLat * r) - Math.sin(aLat * r) * Math.cos(bLat * r) * Math.cos((bLng - aLng) * r);
+          return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+        };
         const enviar = async (acao, extra) => {
           const corpo = new FormData();
           corpo.set('acao', acao);
@@ -76,12 +96,29 @@ $fechado = in_array($status, ['concluido', 'encerrado'], true);
         };
         const ponto = (pos) => {
           const agora = Date.now();
-          if (agora - ultimo < 10000) return;
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          let andou = 0;
+          let ms = Number(pos.coords.speed);
+          let rumo = Number(pos.coords.heading);
+          if (anterior) {
+            andou = metros(anterior.lat, anterior.lng, lat, lng);
+            const segundos = (agora - anterior.quando) / 1000;
+            if (!Number.isFinite(ms) || ms < 0) ms = segundos > 0 ? andou / segundos : 0;
+            if (!Number.isFinite(rumo) || rumo < 0) rumo = andou > 8 ? rumoDe(anterior.lat, anterior.lng, lat, lng) : anterior.rumo;
+          }
+          if (!Number.isFinite(ms) || ms < 0) ms = 0;
+          if (!Number.isFinite(rumo) || rumo < 0) rumo = 0;
+          const movendo = ms > 0.8 || andou > 12;
+          if (agora - ultimo < (movendo ? 2000 : 8000) && andou < 12) return;
           ultimo = agora;
+          anterior = { lat, lng, quando: agora, rumo };
           enviar('ping', {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            precisao: pos.coords.accuracy || 0
+            lat,
+            lng,
+            precisao: pos.coords.accuracy || 0,
+            velocidade: ms,
+            rumo
           }).then((dados) => {
             if (dados && dados.erro === 'encerrado') {
               estado.textContent = 'A central encerrou este link.';
@@ -103,7 +140,7 @@ $fechado = in_array($status, ['concluido', 'encerrado'], true);
           stop.disabled = false;
           estado.textContent = 'Buscando o GPS…';
           navigator.geolocation.getCurrentPosition(ponto, falha, { enableHighAccuracy: true, timeout: 12000 });
-          watch = navigator.geolocation.watchPosition(ponto, falha, { enableHighAccuracy: true, maximumAge: 5000 });
+          watch = navigator.geolocation.watchPosition(ponto, falha, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
         };
         go.addEventListener('click', ligar);
         stop.addEventListener('click', async () => {
