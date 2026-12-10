@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 defined('APP') || exit;
+/**
+ * Tela: login do painel (admin, funcionário ou motorista), recuperação de senha, captcha e 2FA.
+ * Quem abre: público via index.php?p=entrar (bare); ?acesso=token pré-preenche motorista; autenticado redireciona à agenda.
+ * Liga com: captcha_* em bootstrap; POST login, login_2fa e recuperar; sem layout-top do painel.
+ */
+// Controla fluxo 2FA, recuperação e limpeza de sessão pendente antes de montar o formulário.
 $recuperar = isset($_GET['recuperar']);
 $cancelar2fa = isset($_GET['cancelar']);
 $etapa2fa = !$recuperar && (string) ($_GET['etapa'] ?? '') === '2fa';
@@ -44,6 +50,7 @@ if ($logoEntrada === '') {
 $acessoNome = '';
 $acessoUsuario = '';
 $acessoToken = strtolower((string) ($_GET['acesso'] ?? ''));
+// Link único do motorista: localiza cadastro pelo hash e preenche usuário na tela de entrada.
 if (!$etapa2fa && preg_match('/^[a-f0-9]{32}$/', $acessoToken)) {
     foreach ($db['motoristas'] as $mot) {
         $gravado = strtolower((string) ($mot['acesso'] ?? ''));
@@ -75,7 +82,7 @@ $segRestantes = 30 - (time() % 30);
         <h1><?= e($titulo) ?></h1>
         <?php if (!$etapa2fa): ?>
         <p class="lead"><?= $recuperar ? 'Informe o e-mail da conta. A resposta não indica se o cadastro existe.' : e($leadLogin) ?></p>
-        <?php if (!$recuperar): ?><p class="auth-entrada"><a href="<?= e(href('seja-motorista')) ?>"><?= e($conviteEntrada) ?></a></p><?php endif; ?>
+        <?php if (!$recuperar && painel_tem_landing()): ?><p class="auth-entrada"><a href="<?= e(href('seja-motorista')) ?>"><?= e($conviteEntrada) ?></a></p><?php endif; ?>
         <?php endif; ?>
       </div>
       <button class="btn theme-btn" type="button" data-theme-toggle><span data-theme-label>Modo escuro</span></button>

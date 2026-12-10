@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+/**
+ * Arquivo: porta de entrada principal do painel FLN Transfer (Apache/Nginx aponta aqui).
+ * Liga com: includes/bootstrap.php (carrega o sistema), views em views/, e rotas via ?p=.
+ * Por que existe: recebe cada visita, aplica segurança, atende APIs rápidas e escolhe qual tela carregar.
+ */
+
 ini_set('display_errors', '0');
 ini_set('display_startup_errors', '0');
 ini_set('log_errors', '1');
@@ -549,6 +555,9 @@ if (!isset($routes[$current]) || $current === 'abrangencia') {
 }
 $role = (string) ($_SESSION['role'] ?? 'admin');
 $paginasPublicas = ['entrar', 'seja-motorista', 'aplicativo', 'verificar', 'rastrear'];
+if (!painel_tem_landing() && in_array($current, ['seja-motorista', 'aplicativo'], true)) {
+    redirect(href('entrar'));
+}
 if (!in_array($current, $paginasPublicas, true) && empty($_SESSION['auth'])) {
     redirect(href('entrar'));
 }

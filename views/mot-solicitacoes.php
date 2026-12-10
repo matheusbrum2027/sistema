@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 defined('APP') || exit;
+/**
+ * Tela: candidatos a motorista (formulário público e webhook) aguardando aprovação.
+ * Quem abre: administrador via index.php?p=mot-solicitacoes.
+ * Liga com: seja-motorista.php e automação tipo Motorista; ações de aprovação no POST do index.
+ */
+// Mantém só solicitações com status “nova” e aplica busca textual.
 $q = trim((string) ($_GET['q'] ?? ''));
 $lista = is_array($db['mot_solic'] ?? null) ? $db['mot_solic'] : [];
 $rows = array_values(array_filter($lista, static fn (mixed $r): bool => is_array($r) && (string) ($r['status'] ?? '') === 'nova'));
@@ -23,7 +29,7 @@ view_head('', 'Candidatos do site e do webhook Motorista. Após a reunião com o
   <label>Busca <input name="q" value="<?= e($q) ?>" placeholder="Nome, e-mail, telefone ou placa"></label>
   <button class="btn btn-sm" type="submit">Buscar</button>
   <a class="btn btn-sm" href="<?= e(href('mot-solicitacoes')) ?>">Limpar</a>
-  <a class="btn btn-sm" href="<?= e(href('seja-motorista')) ?>" target="_blank" rel="noopener">Abrir página pública</a>
+  <?php if (painel_tem_landing()): ?><a class="btn btn-sm" href="<?= e(href('seja-motorista')) ?>" target="_blank" rel="noopener">Abrir página pública</a><?php endif; ?>
 </form>
 <section class="card">
   <?php if ($rows === []): ?>

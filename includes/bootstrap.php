@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+/**
+ * Arquivo: núcleo do painel — carrega includes, sessão, helpers globais, WhatsApp, POST e load_db.
+ * Liga com: index.php (require), store.php/supabase.php (banco), ops.php e dezenas de includes de telas.
+ * Por que existe: centraliza o que todas as páginas e ações compartilham sem repetir em cada view.
+ */
+
 if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__)) {
     http_response_code(403);
     exit;
@@ -47,6 +53,11 @@ require_once __DIR__ . '/embarque.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 
+/**
+ * Para que serve: soma tempo e bytes gastos em uma etapa para diagnóstico de performance.
+ * Onde entra: store_rpc, load_db, normalize_db quando FLN_PERF_LOG está ativo.
+ * Por que existe: medir gargalos sem ferramenta externa em produção.
+ */
 function perf_add(string $key, float $milliseconds, int $bytes = 0): void
 {
     $GLOBALS['fln_perf'][$key] = ($GLOBALS['fln_perf'][$key] ?? 0.0) + $milliseconds;
@@ -55,16 +66,31 @@ function perf_add(string $key, float $milliseconds, int $bytes = 0): void
     }
 }
 
+/**
+ * Para que serve: incrementa contador de eventos (ex.: cache hit, RPC).
+ * Onde entra: load_db e store_rpc junto com perf_add.
+ * Por que existe: saber quantas vezes cada caminho rodou na mesma requisição.
+ */
 function perf_count(string $key): void
 {
     $GLOBALS['fln_perf'][$key] = ($GLOBALS['fln_perf'][$key] ?? 0) + 1;
 }
 
+/**
+ * Para que serve: diz se métricas FLN_PERF devem ser logadas neste ambiente.
+ * Onde entra: código de perf no fim do request (se existir) consulta antes de gravar log.
+ * Por que existe: ligar profiling só no .env sem mudar código.
+ */
 function perf_enabled(): bool
 {
     return env_valor('FLN_PERF_LOG', '0') === '1';
 }
 
+/**
+ * Para que serve: lembra se o cache da requisição já tem dump completo do banco.
+ * Onde entra: load_db ao decidir se pode servir db_request_cache para leituras completas.
+ * Por que existe: cache parcial (casca) não pode responder quem pediu transfers completos.
+ */
 function db_cache_completo(?bool $marcar = null): bool
 {
     static $completo = false;
@@ -74,6 +100,11 @@ function db_cache_completo(?bool $marcar = null): bool
     return $completo;
 }
 
+/**
+ * Para que serve: guarda cópia do $db já carregado durante a mesma requisição HTTP.
+ * Onde entra: load_db, save_db e com_db ao invalidar após conflito.
+ * Por que existe: várias funções na mesma página não repetem store_ler.
+ */
 function db_request_cache(?array $nova = null, bool $limpar = false): ?array
 {
     static $db = null;
@@ -86,7 +117,12 @@ function db_request_cache(?array $nova = null, bool $limpar = false): ?array
     return $db;
 }
 
-/** Ícone da aba do navegador. Só a imagem enviada como favicon; a logo da empresa não entra aqui. */
+/**
+ * Para que serve: resolve URL e MIME do favicon para a tag <link> do layout.
+ * Onde entra: layout-top.php ao montar <head> com settings do banco.
+ * Por que existe: favicon pode ser asset fixo, URL externa ou ?p=marca servida do banco.
+ * Ícone da aba do navegador. Só a imagem enviada como favicon; a logo da empresa não entra aqui.
+ */
 function brand_favicon(array $db): array
 {
     $s = is_array($db['settings'] ?? null) ? $db['settings'] : [];
@@ -113,16 +149,31 @@ function brand_favicon(array $db): array
     return [$href, $mime];
 }
 
+/**
+ * Para que serve: escapa texto para HTML seguro (anti-XSS em views).
+ * Onde entra: todas as views e helpers que ecoam dados do usuário ou do banco.
+ * Por que existe: atalho único para htmlspecialchars com UTF-8.
+ */
 function e(mixed $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/**
+ * Para que serve: lê e trimma um campo $_POST com valor padrão.
+ * Onde entra: handle_post, executar_acao e formulários em todo o painel.
+ * Por que existe: evita repetir trim e cast em centenas de ações.
+ */
 function post(string $key, string $default = ''): string
 {
     return trim((string) ($_POST[$key] ?? $default));
 }
 
+/**
+ * Para que serve: corta string em N caracteres Unicode sem estourar coluna ou RPC.
+ * Onde entra: validação de campos em save_settings, motoristas, reservas etc.
+ * Por que existe: limites de tamanho consistentes antes de gravar no banco.
+ */
 function clip(string $value, int $max): string
 {
     if (mb_strlen($value) <= $max) {
@@ -131,11 +182,21 @@ function clip(string $value, int $max): string
     return mb_substr($value, 0, $max);
 }
 
+/**
+ * Para que serve: devolve $value só se estiver na lista permitida; senão o padrão.
+ * Onde entra: filtros de status, períodos e enums vindos de $_GET/$_POST.
+ * Por que existe: bloqueia valores inventados na URL sem if espalhado.
+ */
 function one_of(string $value, array $allowed, string $default): string
 {
     return in_array($value, $allowed, true) ? $value : $default;
 }
 
+/**
+ * Para que serve: valida data Y-m-d vinda do formulário ou devolve vazio.
+ * Onde entra: ações de reserva, relatórios e lançamentos em ops.php.
+ * Por que existe: datas inválidas não entram no banco nem no RPC.
+ */
 function post_date(string $key): string
 {
     $s = post($key);
@@ -146,12 +207,22 @@ function post_date(string $key): string
     return $s;
 }
 
+/**
+ * Para que serve: valida hora HH:MM do POST ou devolve string vazia.
+ * Onde entra: formulários de reserva e agendamento de viagens.
+ * Por que existe: formato único de hora em todo o painel.
+ */
 function post_time(string $key): string
 {
     $s = post($key);
     return preg_match('/^\d{2}:\d{2}$/', $s) ? $s : '';
 }
 
+/**
+ * Para que serve: converte valor monetário brasileiro do formulário em float.
+ * Onde entra: campos valor, taxas e lançamentos financeiros no POST.
+ * Por que existe: aceita "1.234,56" e "1234.56" sem erro de locale.
+ */
 function post_money(string $key): float
 {
     $s = post($key);
@@ -165,6 +236,11 @@ function post_money(string $key): float
     return round((float) $s, 2);
 }
 
+/**
+ * Para que serve: formata número como Real brasileiro para exibir nas views.
+ * Onde entra: listas de reservas, PDFs e templates WhatsApp com {valor}.
+ * Por que existe: esconde valores para perfil sem financeiro com traço "—".
+ */
 function brl(float $n): string
 {
     if (function_exists('funcionario_sem_financeiro') && funcionario_sem_financeiro()) {
@@ -173,6 +249,11 @@ function brl(float $n): string
     return 'R$ ' . number_format($n, 2, ',', '.');
 }
 
+/**
+ * Para que serve: formata Real sem centavos quando o valor é inteiro.
+ * Onde entra: cards e resumos onde o espaço na tela é curto.
+ * Por que existe: legibilidade em KPIs sem ".00" desnecessário.
+ */
 function brl_compact(float $n): string
 {
     if (abs($n - round($n)) < 0.001) {
@@ -181,13 +262,23 @@ function brl_compact(float $n): string
     return brl($n);
 }
 
+/**
+ * Para que serve: converte data ISO yyyy-mm-dd para dd/mm/yyyy na interface.
+ * Onde entra: tabelas, apply_template e mensagens ao cliente.
+ * Por que existe: padrão visual brasileiro a partir do armazenamento ISO no banco.
+ */
 function br_date(string $iso): string
 {
     $d = DateTimeImmutable::createFromFormat('!Y-m-d', substr($iso, 0, 10));
     return $d ? $d->format('d/m/Y') : '—';
 }
 
-/** Nunca renderize o valor real de senha/token no HTML — só status mascarado. */
+/**
+ * Para que serve: mostra senhas e tokens mascarados na tela de configuração.
+ * Onde entra: views de settings ao exibir se API key já está cadastrada.
+ * Por que existe: confirmar “há valor” sem vazar o segredo no HTML.
+ * Nunca renderize o valor real de senha/token no HTML — só status mascarado.
+ */
 function mascara_segredo(string $valor): string
 {
     $valor = trim($valor);
@@ -201,21 +292,41 @@ function mascara_segredo(string $valor): string
     return substr($valor, 0, 2) . str_repeat('•', max(8, $len - 4)) . substr($valor, -2);
 }
 
+/**
+ * Para que serve: indica se um campo de segredo no formulário já tem valor salvo.
+ * Onde entra: configuracoes e integrações ao decidir placeholder “já configurado”.
+ * Por que existe: evita apagar chave quando o admin envia formulário sem re-preencher.
+ */
 function segredo_cadastrado(string $valor): bool
 {
     return trim($valor) !== '';
 }
 
+/**
+ * Para que serve: monta frase “N item(s)” com singular/plural em português.
+ * Onde entra: mensagens de sucesso e contadores nas views.
+ * Por que existe: texto natural sem ternário repetido em cada tela.
+ */
 function plural(int $n, string $one, string $many): string
 {
     return $n . ' ' . ($n === 1 ? $one : $many);
 }
 
+/**
+ * Para que serve: gera URL interna index.php?p=pagina&… com query string.
+ * Onde entra: redirects, links no menu (nav.php) e formulários com back.
+ * Por que existe: todas as rotas do painel usam o mesmo parâmetro p.
+ */
 function href(string $page, array $query = []): string
 {
     return 'index.php?' . http_build_query(array_merge(['p' => $page], $query));
 }
 
+/**
+ * Para que serve: devolve a URL atual do painel (path + query) para redirects.
+ * Onde entra: csrf_back_url, safe_back e breadcrumbs de formulário.
+ * Por que existe: reutilizar a mesma query após POST sem hardcode de página.
+ */
 function current_url(): string
 {
     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/index.php');
@@ -224,7 +335,12 @@ function current_url(): string
     return 'index.php' . ($query !== '' ? '?' . $query : '');
 }
 
-/** URL segura para voltar após POST (nunca aponta para fragmento de diálogo). */
+/**
+ * Para que serve: URL do hidden “back” nos formulários, sem fragmentos que quebram tela.
+ * Onde entra: csrf_fields em todo POST do painel autenticado.
+ * Por que existe: voltar para lista após salvar sem reabrir modal via fetch.
+ * URL segura para voltar após POST (nunca aponta para fragmento de diálogo).
+ */
 function csrf_back_url(): string
 {
     if ((string) ($_GET['fragment'] ?? '') === 'reserva') {
@@ -246,6 +362,11 @@ function csrf_back_url(): string
     return $url;
 }
 
+/**
+ * Para que serve: valida $_POST['back'] e evita redirect aberto ou fragmento inválido.
+ * Onde entra: handle_post ao redirecionar após erro ou sucesso de ação.
+ * Por que existe: só permite voltar para index.php interno, não site externo.
+ */
 function safe_back(string $fallback): string
 {
     $back = (string) ($_POST['back'] ?? '');
@@ -265,7 +386,12 @@ function safe_back(string $fallback): string
     return $back;
 }
 
-/** Depois de gravar, volta para a lista sem reabrir o formulário. */
+/**
+ * Para que serve: remove parâmetros de diálogo/edição da URL de retorno após salvar.
+ * Onde entra: redirect final de handle_post após ação bem-sucedida.
+ * Por que existe: usuário volta à lista limpa sem modal de reserva reaberto.
+ * Depois de gravar, volta para a lista sem reabrir o formulário.
+ */
 function url_sem_dialogo(string $url): string
 {
     if (!preg_match('/^index\.php(\?[A-Za-z0-9&=_.%\-]+)?$/', $url)) {
@@ -279,17 +405,32 @@ function url_sem_dialogo(string $url): string
     return href($page, $q);
 }
 
+/**
+ * Para que serve: envia header Location e encerra o script (redirect HTTP).
+ * Onde entra: login, logout, handle_post e guards de permissão no index.php.
+ * Por que existe: padrão único de navegação pós-ação no painel.
+ */
 function redirect(string $url): never
 {
     header('Location: ' . $url);
     exit;
 }
 
+/**
+ * Para que serve: guarda mensagem de feedback (ok/erro) na sessão para a próxima tela.
+ * Onde entra: quase todo handle_post e validações que redirecionam.
+ * Por que existe: POST/redirect/GET evita reenviar formulário e mostra aviso uma vez.
+ */
 function flash(string $message, string $type = 'ok'): void
 {
     $_SESSION['flash'] = [$message, $type === 'err' ? 'err' : 'ok'];
 }
 
+/**
+ * Para que serve: gera HTML do banner verde/vermelho da mensagem flash.
+ * Onde entra: layout-top.php no início do corpo da página.
+ * Por que existe: consumir flash da sessão ou de $GLOBALS após sessão fechada.
+ */
 function render_flash(): string
 {
     if (isset($GLOBALS['fln_flash']) && is_array($GLOBALS['fln_flash'])) {
@@ -304,7 +445,12 @@ function render_flash(): string
     return '<div class="flash flash-' . e($type) . '" role="status">' . e((string) $message) . '</div>';
 }
 
-/** A senha do motorista fica numa faixa fixa, não no aviso verde. Vale só na próxima tela. */
+/**
+ * Para que serve: prepara dados da faixa “senha temporária” após criar motorista.
+ * Onde entra: ações add_motorista / reset em ops antes do redirect.
+ * Por que existe: admin copia senha uma vez sem ficar no histórico do flash verde.
+ * A senha do motorista fica numa faixa fixa, não no aviso verde. Vale só na próxima tela.
+ */
 function senha_gerada_marcar(string $nome, string $login, string $senha, string $link, string $extra = ''): void
 {
     $senha = trim($senha);
@@ -320,6 +466,11 @@ function senha_gerada_marcar(string $nome, string $login, string $senha, string 
     ];
 }
 
+/**
+ * Para que serve: monta HTML da barra fixa com login/senha e botão copiar.
+ * Onde entra: layout-top.php quando $_SESSION['senha_gerada'] foi definida.
+ * Por que existe: UX segura para credencial que não deve reaparecer depois.
+ */
 function render_senha_gerada(): string
 {
     $item = $GLOBALS['fln_senha_gerada'] ?? null;
@@ -354,6 +505,11 @@ function render_senha_gerada(): string
     return $html;
 }
 
+/**
+ * Para que serve: define $_SESSION auth, papel, ids e regenera id de sessão após login.
+ * Onde entra: login, login_2fa e supabase_entrar bem-sucedido.
+ * Por que existe: estado de sessão consistente para guards do index.php e load_db.
+ */
 function login_aplicar_sessao(string $role, int $motoristaId = 0, int $funcionarioId = 0, bool $verFinanceiro = true): void
 {
     $_SESSION['auth'] = true;
@@ -366,6 +522,11 @@ function login_aplicar_sessao(string $role, int $motoristaId = 0, int $funcionar
     session_regenerate_id(true);
 }
 
+/**
+ * Para que serve: guarda ou lê estado intermediário entre senha e código TOTP.
+ * Onde entra: login admin com 2FA e ação login_2fa em handle_post.
+ * Por que existe: não marcar auth=true antes de validar o segundo fator.
+ */
 function login_pendente_2fa(?array $pendente = null): ?array
 {
     if ($pendente !== null) {
@@ -380,7 +541,12 @@ function login_pendente_2fa(?array $pendente = null): ?array
     return $atual;
 }
 
-/** Grava na sessão o que a tela GET ainda precisa antes de liberar o lock. */
+/**
+ * Para que serve: gera CSRF, captcha e flash na sessão antes de session_write_close.
+ * Onde entra: index.php em GET autenticado e telas públicas de login.
+ * Por que existe: soltar lock da sessão cedo sem perder tokens para o próximo POST.
+ * Grava na sessão o que a tela GET ainda precisa antes de liberar o lock.
+ */
 function sessao_preparar_get(string $pagina, array $db): void
 {
     csrf_token();
@@ -409,6 +575,11 @@ function sessao_preparar_get(string $pagina, array $db): void
     }
 }
 
+/**
+ * Para que serve: cria ou reutiliza token anti-CSRF na sessão.
+ * Onde entra: csrf_fields e validação csrf_ok em POSTs.
+ * Por que existe: impedir que outro site submeta formulário com cookie do admin.
+ */
 function csrf_token(): string
 {
     if (empty($_SESSION['csrf'])) {
@@ -417,6 +588,11 @@ function csrf_token(): string
     return (string) $_SESSION['csrf'];
 }
 
+/**
+ * Para que serve: compara token do POST com o da sessão com hash_equals.
+ * Onde entra: início de handle_post e rotas JSON que exigem POST seguro.
+ * Por que existe: rejeitar ação sem formulário legítimo do painel.
+ */
 function csrf_ok(): bool
 {
     $sent = (string) ($_POST['csrf'] ?? '');
@@ -424,6 +600,11 @@ function csrf_ok(): bool
     return $real !== '' && hash_equals($real, $sent);
 }
 
+/**
+ * Para que serve: devolve inputs hidden csrf, action e back para formulários.
+ * Onde entra: views com <form method="post"> em todo o painel.
+ * Por que existe: padronizar três campos obrigatórios em cada envio.
+ */
 function csrf_fields(string $action): string
 {
     return '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">'
@@ -431,11 +612,21 @@ function csrf_fields(string $action): string
         . '<input type="hidden" name="back" value="' . e(csrf_back_url()) . '">';
 }
 
+/**
+ * Para que serve: retorna ' selected' para <option> quando valores coincidem.
+ * Onde entra: selects de status, motorista e filtros nas views PHP.
+ * Por que existe: evitar echo manual de selected em cada option.
+ */
 function sel(mixed $a, mixed $b): string
 {
     return (string) $a === (string) $b ? ' selected' : '';
 }
 
+/**
+ * Para que serve: traduz código interno de status para rótulo em português.
+ * Onde entra: tabelas, badges e PDFs que mostram estado da reserva ou cadastro.
+ * Por que existe: um mapa central de status para UI e relatórios.
+ */
 function status_label(string $status): string
 {
     return match ($status) {
@@ -459,12 +650,22 @@ function status_label(string $status): string
     };
 }
 
+/**
+ * Para que serve: gera <span class="badge"> com classe e texto do status.
+ * Onde entra: colunas de status em reservas, motoristas e financeiro.
+ * Por que existe: HTML consistente de chips coloridos por estado.
+ */
 function status_badge(string $status): string
 {
     return '<span class="badge badge-' . e($status) . '">' . e(status_label($status)) . '</span>';
 }
 
-/** @return array<string, string> */
+/**
+ * Para que serve: lista códigos e rótulos de status usados em filtros de reservas.
+ * Onde entra: tela reservas, lixo e index.php ao montar filtro estado.
+ * Por que existe: opções do select alinhadas aos status reais das viagens.
+ * @return array<string, string>
+ */
 function status_reserva_lista(): array
 {
     return [
@@ -477,6 +678,11 @@ function status_reserva_lista(): array
     ];
 }
 
+/**
+ * Para que serve: formata variação percentual como pill HTML (↑ verde / ↓ vermelho).
+ * Onde entra: dashboards de métricas e financeiro em views/charts.
+ * Por que existe: comparativo visual rápido entre períodos.
+ */
 function delta_pill(float $pct): string
 {
     if (abs($pct) < 0.05) {
@@ -488,6 +694,11 @@ function delta_pill(float $pct): string
     return '<span class="pill ' . $cls . '">' . $sign . number_format(abs($pct), 1, '.', '') . '%</span>';
 }
 
+/**
+ * Para que serve: imprime cabeçalho padrão da página (título, ícone, ações).
+ * Onde entra: início das views listadas em route_map / nav.php.
+ * Por que existe: layout uniforme sem copiar HTML do page-head em cada arquivo.
+ */
 function view_head(string $actionsHtml = '', string $subtitleHtml = ''): void
 {
     global $route;
@@ -505,16 +716,46 @@ function view_head(string $actionsHtml = '', string $subtitleHtml = ''): void
     echo '</div>';
 }
 
+/**
+ * Para que serve: HTML de estado vazio (lista sem registros).
+ * Onde entra: views quando array de dados veio vazio após load_db.
+ * Por que existe: mensagem amigável padronizada em vez de tabela vazia.
+ */
 function empty_box(string $iconName, string $title, string $text): string
 {
     return '<p class="empty-box"><strong>' . e($title) . '.</strong> ' . e($text) . '</p>';
 }
 
+/**
+ * Para que serve: delega para operation_seed() o array inicial de demonstração.
+ * Onde entra: normalize_db quando banco ilegível, reset_demo e primeiro store_gravar.
+ * Por que existe: ponto único em bootstrap para falar com ops/operation_seed.
+ */
 function seed_data(): array
 {
-    return operation_seed();
+    $db = operation_seed();
+    if (!painel_zerado()) {
+        return $db;
+    }
+    foreach (['transfers', 'lixo_reservas', 'motoristas', 'clientes', 'veiculos', 'lancamentos', 'grupos', 'notas', 'mot_solic', 'inbox', 'mensagens', 'zonas', 'whatsapp_envios', 'campanhas'] as $lista) {
+        $db[$lista] = [];
+    }
+    foreach ($db['seq'] as $chave => $valor) {
+        $db['seq'][$chave] = 1;
+    }
+    foreach (['nome', 'razao', 'cnpj', 'telefone', 'whatsapp', 'email', 'endereco', 'rep_legal', 'pix', 'dono_nome', 'dono_email', 'dono_telefone', 'assinatura_nome', 'atendente_nome', 'atendente_fone', 'comp_principal', 'comp_rodape'] as $campo) {
+        if (array_key_exists($campo, $db['settings'])) {
+            $db['settings'][$campo] = $campo === 'nome' ? 'Painel' : '';
+        }
+    }
+    return $db;
 }
 
+/**
+ * Para que serve: transforma nome em login slug (a.z sem acentos) para motorista.
+ * Onde entra: credenciais_motorista e cadastro de funcionários.
+ * Por que existe: login legível quando não há e-mail cadastrado.
+ */
 function slug_usuario(string $nome): string
 {
     $map = [
@@ -528,6 +769,11 @@ function slug_usuario(string $nome): string
     return $s !== '' ? $s : 'motorista';
 }
 
+/**
+ * Para que serve: garante login único entre admin, motoristas e e-mails.
+ * Onde entra: credenciais_motorista ao sugerir usuário novo.
+ * Por que existe: evitar colisão de login no portal do motorista.
+ */
 function unique_usuario(array $db, string $base, int $ignoreId): string
 {
     $taken = [mb_strtolower((string) ($db['settings']['usuario'] ?? 'admin')) => true];
@@ -550,6 +796,11 @@ function unique_usuario(array $db, string $base, int $ignoreId): string
     return $candidate;
 }
 
+/**
+ * Para que serve: verifica se e-mail ou login já pertence a outro motorista.
+ * Onde entra: validação em update_motorista / add_motorista no ops.
+ * Por que existe: um e-mail não pode logar em duas fichas diferentes.
+ */
 function email_motorista_em_uso(array $db, string $email, int $ignoreId = 0): bool
 {
     $email = mb_strtolower(trim($email));
@@ -570,7 +821,12 @@ function email_motorista_em_uso(array $db, string $email, int $ignoreId = 0): bo
     return false;
 }
 
-/** Token de senha do motorista — o admin vê só uma vez, na faixa fixa do topo. */
+/**
+ * Para que serve: gera senha aleatória curta para novo motorista.
+ * Onde entra: credenciais_motorista quando o admin não digitou senha manual.
+ * Por que existe: credencial inicial forte sem depender do admin inventar na hora.
+ * Token de senha do motorista — o admin vê só uma vez, na faixa fixa do topo.
+ */
 function token_senha_motorista(): string
 {
     $alfa = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -582,6 +838,11 @@ function token_senha_motorista(): string
     return $out;
 }
 
+/**
+ * Para que serve: define usuario, senha e link de acesso único do motorista.
+ * Onde entra: normalize_db e ações de salvar motorista.
+ * Por que existe: todo motorista ativo precisa portal e token acesso de 32 hex.
+ */
 function credenciais_motorista(array &$db, array $mot, string $usuario = '', string $senha = ''): array
 {
     $email = mb_strtolower(trim((string) ($mot['email'] ?? '')));
@@ -608,6 +869,11 @@ function credenciais_motorista(array &$db, array $mot, string $usuario = '', str
     return $mot;
 }
 
+/**
+ * Para que serve: calcula datas de/até para load_db da agenda mensal (grade + folga).
+ * Onde entra: index.php quando current=agenda e há ?mes=YYYY-MM.
+ * Por que existe: buscar no banco só viagens do calendário visível, não o ano inteiro.
+ */
 function agenda_intervalo(string $mes = ''): array
 {
     if (!preg_match('/^\d{4}-\d{2}$/', $mes)) {
@@ -626,7 +892,12 @@ function agenda_intervalo(string $mes = ''): array
     return [$de->format('Y-m-d'), $ate->format('Y-m-d')];
 }
 
-/** Modelo da agenda: mês, quadro ou lista. Fica salvo neste navegador até trocar. */
+/**
+ * Para que serve: lê ou grava cookie da vista agenda (calendário, kanban, lista).
+ * Onde entra: index.php ao renderizar página agenda sem fragmento PDF/reserva.
+ * Por que existe: preferência de visualização persiste entre visitas no mesmo browser.
+ * Modelo da agenda: mês, quadro ou lista. Fica salvo neste navegador até trocar.
+ */
 function agenda_vista_fixar(): string
 {
     $permitidas = ['calendario', 'kanban', 'lista'];
@@ -648,6 +919,11 @@ function agenda_vista_fixar(): string
     return in_array($salva, $permitidas, true) ? $salva : 'calendario';
 }
 
+/**
+ * Para que serve: saneia estrutura do JSON (transfers, settings, seeds, motoristas).
+ * Onde entra: load_db após store_ler e modo local $_SESSION['db'].
+ * Por que existe: versões antigas do schema e RPC compacto viram formato das views.
+ */
 function normalize_db(array $db): array
 {
     $inicio = microtime(true);
@@ -850,6 +1126,11 @@ function normalize_db(array $db): array
     return $db;
 }
 
+/**
+ * Para que serve: grava no banco acessos/tokens gerados na normalização, só em POST.
+ * Onde entra: fim de normalize_db quando fln_acesso_novo ou similares estão setados.
+ * Por que existe: abrir tela GET não pode disparar save_db lento só por normalizar.
+ */
 function persistir_acesso_motorista(array $db): array
 {
     if (empty($GLOBALS['fln_acesso_novo']) && empty($GLOBALS['fln_vapid_novo']) && empty($GLOBALS['fln_chat_novo']) && empty($GLOBALS['fln_lixo_novo']) && empty($GLOBALS['fln_ia_operador_novo'])) {
@@ -876,7 +1157,12 @@ function persistir_acesso_motorista(array $db): array
     return $db;
 }
 
-/** Limite local por sessão. Não consulta o banco. */
+/**
+ * Para que serve: rate limit por IP/sessão em arquivo temp (ex.: rastreio público).
+ * Onde entra: index.php em ?p=rastrear POST e outros endpoints sem login.
+ * Por que existe: proteção leve contra abuso sem consultar Supabase.
+ * Limite local por sessão. Não consulta o banco.
+ */
 function fln_ritmo(string $acao, int $limite, int $janela): bool
 {
     $limite = max(1, $limite);
@@ -922,7 +1208,12 @@ function fln_ritmo(string $acao, int $limite, int $janela): bool
     return $ok;
 }
 
-/** Limite na sessão de quem está logado. Vale entre servidores; o arquivo temporário não. */
+/**
+ * Para que serve: rate limit por usuário logado guardado em $_SESSION['fln_ritmo'].
+ * Onde entra: index.php em bursts de PDF, POSTs e fragment reserva.
+ * Por que existe: frear cliques repetidos sem bloquear outros usuários no mesmo servidor.
+ * Limite na sessão de quem está logado. Vale entre servidores; o arquivo temporário não.
+ */
 function fln_ritmo_usuario(string $acao, int $limite, int $janela, int $intervalo = 0): bool
 {
     $limite = max(1, $limite);
@@ -958,6 +1249,11 @@ function fln_ritmo_usuario(string $acao, int $limite, int $janela, int $interval
     return true;
 }
 
+/**
+ * Para que serve: ponto principal de leitura do “banco” (Supabase ou sessão demo).
+ * Onde entra: index.php antes de renderizar view e handle_post antes de com_db.
+ * Por que existe: escolhe remoto/local, cache da requisição e modo casca/corridas/financeiro.
+ */
 function load_db(bool $fresh = false, bool $completo = false, string $modo = '', string $de = '', string $ate = '', int $idTrip = 0, array $lista = []): array
 {
     if (!$fresh && $modo === '' && empty($GLOBALS['fln_menu']) && ($cache = db_request_cache()) !== null && (!$completo || db_cache_completo())) {
@@ -995,6 +1291,11 @@ function load_db(bool $fresh = false, bool $completo = false, string $modo = '',
     return $_SESSION['db'];
 }
 
+/**
+ * Para que serve: normaliza telefone brasileiro para dígitos com DDI 55 e 9º dígito.
+ * Onde entra: fila WhatsApp, comunicar reserva e uazapi antes de enviar.
+ * Por que existe: UAZAPI exige número único; formulários vêm em formatos variados.
+ */
 function wa_number(string $phone): string
 {
     $digits = preg_replace('/\D+/', '', $phone) ?? '';
@@ -1014,6 +1315,11 @@ function wa_number(string $phone): string
     return $digits;
 }
 
+/**
+ * Para que serve: envia mensagem de texto via API UAZAPI.
+ * Onde entra: whatsapp_enviar_manual e chat quando não é documento.
+ * Por que existe: encapsula path /send/text e validação de texto vazio.
+ */
 function uazapi_send_text(string $base, string $token, string $number, string $text, int $timeout = 20): array
 {
     return uazapi_send_json($base, $token, '/send/text', [
@@ -1022,6 +1328,11 @@ function uazapi_send_text(string $base, string $token, string $number, string $t
     ], $timeout, $text === '');
 }
 
+/**
+ * Para que serve: envia PDF da reserva como documento WhatsApp em base64.
+ * Onde entra: botão PDF nos cards de comunicação ao motorista.
+ * Por que existe: roteiro em PDF sem expor URL pública do arquivo.
+ */
 function uazapi_send_document(string $base, string $token, string $number, string $pdfBytes, string $docName, string $caption = '', int $timeout = 25): array
 {
     if ($pdfBytes === '') {
@@ -1038,6 +1349,11 @@ function uazapi_send_document(string $base, string $token, string $number, strin
     ], $timeout, false);
 }
 
+/**
+ * Para que serve: POST JSON genérico à instância UAZAPI com tratamento de erro HTTP.
+ * Onde entra: uazapi_send_text, uazapi_send_document e includes/uazapi.php.
+ * Por que existe: um só lugar para SSL, token header e mensagens de falha.
+ */
 function uazapi_send_json(string $base, string $token, string $path, array $payload, int $timeout = 20, bool $bloquearTextoVazio = false): array
 {
     $base = rtrim(trim($base), '/');
@@ -1080,17 +1396,32 @@ function uazapi_send_json(string $base, string $token, string $path, array $payl
     return [true, 'Enviado'];
 }
 
+/**
+ * Para que serve: verifica se URL e token da instância UAZAPI estão preenchidos.
+ * Onde entra: whatsapp_configurado antes de enfileirar ou enviar.
+ * Por que existe: não tentar cURL sem credencial nas settings.
+ */
 function whatsapp_pronto(array $db): bool
 {
     return trim((string) ($db['settings']['uazapi_url'] ?? '')) !== ''
         && trim((string) ($db['settings']['uazapi_token'] ?? '')) !== '';
 }
 
+/**
+ * Para que serve: indica se WhatsApp automático está ligado nas settings e pronto.
+ * Onde entra: disparar_pendentes, cron e botão comunicar.
+ * Por que existe: flag whatsapp_ativo separada da mera presença de token.
+ */
 function whatsapp_configurado(array $db): bool
 {
     return !empty($db['settings']['whatsapp_ativo']) && whatsapp_pronto($db);
 }
 
+/**
+ * Para que serve: monta itens pendentes de lembrete D-1 e dia da viagem aos motoristas.
+ * Onde entra: disparar_pendentes e painel comunicador ao simular envios.
+ * Por que existe: respeita automações, duplicatas do dia e telefone válido.
+ */
 function whatsapp_fila(array $db, bool $manual): array
 {
     $now = new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo'));
@@ -1175,6 +1506,11 @@ function whatsapp_fila(array $db, bool $manual): array
     return array_values($itens);
 }
 
+/**
+ * Para que serve: envia um item da fila automática (delega ao card manual).
+ * Onde entra: disparar_pendentes dentro de com_db no cron.
+ * Por que existe: mesma lógica de card interativo para lembretes agendados.
+ */
 function whatsapp_enviar(array &$db, array $item, int $timeout): array
 {
     if (!whatsapp_configurado($db)) {
@@ -1187,7 +1523,12 @@ function whatsapp_enviar(array &$db, array $item, int $timeout): array
     return whatsapp_enviar_manual($db, $item + ['papel' => $item['papel'] ?? 'motorista'], $timeout);
 }
 
-/** Cards já entregues hoje para a mesma reserva, motorista e trecho (criação ou lembrete). */
+/**
+ * Para que serve: índice de envios WhatsApp já OK hoje por reserva/motorista/trecho.
+ * Onde entra: whatsapp_fila e comunicar para pular duplicata no mesmo dia.
+ * Por que existe: cron e botão manual não devem spammar o mesmo card.
+ * Cards já entregues hoje para a mesma reserva, motorista e trecho (criação ou lembrete).
+ */
 function whatsapp_cards_enviados_hoje(array $db): array
 {
     $hoje = (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d');
@@ -1218,6 +1559,11 @@ function whatsapp_cards_enviados_hoje(array $db): array
     return $idx;
 }
 
+/**
+ * Para que serve: grava resultado do envio em whatsapp_envios e histórico mensagens.
+ * Onde entra: após uazapi em disparar_pendentes e comunicar_reserva.
+ * Por que existe: auditoria no painel e backoff em falhas na fila.
+ */
 function whatsapp_registrar(array &$db, array $item, bool $ok, string $detalhe): void
 {
     $agora = (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('Y-m-d H:i');
@@ -1235,6 +1581,11 @@ function whatsapp_registrar(array &$db, array $item, bool $ok, string $detalhe):
     ];
 }
 
+/**
+ * Para que serve: acha o primeiro telefone não vazio em chaves comuns do cadastro.
+ * Onde entra: montagem de itens comunicar motorista/cliente.
+ * Por que existe: formulários usam nomes de campo diferentes (telefone, whatsapp…).
+ */
 function fone_pessoa(array $pessoa): string
 {
     foreach (['telefone', 'whatsapp', 'celular', 'fone'] as $chave) {
@@ -1246,6 +1597,11 @@ function fone_pessoa(array $pessoa): string
     return '';
 }
 
+/**
+ * Para que serve: monta estrutura de um card WhatsApp para um motorista e trecho.
+ * Onde entra: itens_comunicar_reserva e destinatarios_comunicar.
+ * Por que existe: payload uniforme para envio manual e fila (texto, PDF, key).
+ */
 function item_comunicar_motorista(array $db, array $trip, array $mot, string $trecho, bool $opcional): array
 {
     $mid = (int) ($mot['id'] ?? 0);
@@ -1274,6 +1630,11 @@ function item_comunicar_motorista(array $db, array $trip, array $mot, string $tr
     ];
 }
 
+/**
+ * Para que serve: lista todos os cards de motoristas por trecho da reserva.
+ * Onde entra: comunicar_reserva e UI de escolha de destinatários.
+ * Por que existe: ida/volta e extras podem ter motoristas diferentes por perna.
+ */
 function itens_comunicar_reserva(array $db, array $trip): array
 {
     $motPorId = [];
@@ -1338,6 +1699,11 @@ function itens_comunicar_reserva(array $db, array $trip): array
     return $itens;
 }
 
+/**
+ * Para que serve: monta card opcional de confirmação WhatsApp ao passageiro.
+ * Onde entra: destinatarios_comunicar na ação comunicar_reserva.
+ * Por que existe: template confirmacao com placeholders sem valores ao motorista.
+ */
 function item_comunicar_cliente(array $db, array $trip): array
 {
     $fone = (string) ($trip['telefone'] ?? '');
@@ -1362,7 +1728,12 @@ function item_comunicar_cliente(array $db, array $trip): array
     ];
 }
 
-/** Destinatários possíveis (motoristas + cliente) para os cards de comunicação. */
+/**
+ * Para que serve: combina motoristas da reserva, fallback ativos e cliente opcional.
+ * Onde entra: tela/modal Comunicar antes do admin marcar quem recebe.
+ * Por que existe: oferecer alternativas quando falta motorista ou telefone na reserva.
+ * Destinatários possíveis (motoristas + cliente) para os cards de comunicação.
+ */
 function destinatarios_comunicar(array $db, array $trip, string $perna = ''): array
 {
     $todos = itens_comunicar_reserva($db, $trip);
@@ -1411,6 +1782,11 @@ function destinatarios_comunicar(array $db, array $trip, string $perna = ''): ar
     return $itens;
 }
 
+/**
+ * Para que serve: envia card interativo UAZAPI (motorista ou cliente) ou texto legado.
+ * Onde entra: comunicar_reserva, whatsapp_enviar e botões do comunicador.
+ * Por que existe: centraliza validação de telefone e atendimento_enviar_card_*.
+ */
 function whatsapp_enviar_manual(array &$db, array $item, int $timeout): array
 {
     if (!whatsapp_pronto($db)) {
@@ -1454,6 +1830,9 @@ function whatsapp_enviar_manual(array &$db, array $item, int $timeout): array
 }
 
 /**
+ * Para que serve: envia WhatsApp a todos os motoristas com telefone da reserva.
+ * Onde entra: criação automática (whatsapp_criacao) e fluxo forçado do Comunicar.
+ * Por que existe: notificar roteiro sem valores em um loop com anti-duplicata.
  * Comunica TODOS os motoristas ativos desta reserva (todos os trechos),
  * com card interativo (PDF sob demanda). Usado na criação e no Comunicar.
  * $forcar=false evita reenvio se já houve envio OK (anti-duplicata na criação).
@@ -1512,7 +1891,12 @@ function comunicar_motoristas_da_reserva(array &$db, array $trip, bool $forcar =
     return [$okN, $falhaN, $linhas];
 }
 
-/** Após criar reserva(s): avisa cada motorista de cada trecho, sem valores, com PDF. */
+/**
+ * Para que serve: após add_transfer em lote, comunica cada reserva nova aos motoristas.
+ * Onde entra: executar_acao/ops ao finalizar criação de viagens.
+ * Por que existe: resumo em texto para o flash sem o admin clicar Comunicar uma a uma.
+ * Após criar reserva(s): avisa cada motorista de cada trecho, sem valores, com PDF.
+ */
 function comunicar_reservas_novas_motoristas(array &$db, array $novas): string
 {
     if ($novas === [] || !whatsapp_pronto($db)) {
@@ -1546,6 +1930,11 @@ function comunicar_reservas_novas_motoristas(array &$db, array $novas): string
     return $resumo;
 }
 
+/**
+ * Para que serve: envia cards selecionados pelo admin para uma reserva (motoristas/cliente).
+ * Onde entra: ação comunicar_reserva via handle_post e POST do modal Comunicar.
+ * Por que existe: respeita checkboxes de destinatários e registra cada envio.
+ */
 function comunicar_reserva(array &$db, int $id): array
 {
     $i = index_of($db['transfers'], $id);
@@ -1592,6 +1981,11 @@ function comunicar_reserva(array &$db, int $id): array
     return [null, 'Comunicado da reserva #' . $id . ': ' . implode(' ', $linhas)];
 }
 
+/**
+ * Para que serve: processa fila automática até o limite de tempo/itens e grava estado.
+ * Onde entra: save_db ocasional e rotinas que pedem envio manual=true na UI.
+ * Por que existe: fatiar envios longos sem estourar timeout do PHP.
+ */
 function dispatch_whatsapp(array &$db, bool $manual): bool
 {
     $inicio = microtime(true);
@@ -1608,6 +2002,9 @@ function dispatch_whatsapp(array &$db, bool $manual): bool
 }
 
 /**
+ * Para que serve: cron e botões disparam lembretes WhatsApp pendentes com com_db.
+ * Onde entra: index.php ?cron=… e tarefas agendadas externas.
+ * Por que existe: marca envio no banco antes do cURL para evitar duplicata paralela.
  * Disparo automático: reserva os envios no banco antes de mandar, para que o painel
  * e a rotina agendada rodando juntos não enviem a mesma mensagem duas vezes.
  */
@@ -1657,6 +2054,11 @@ function disparar_pendentes(float $limite): int
     return count($resultados);
 }
 
+/**
+ * Para que serve: busca corpo de texto de um template por id (confirmacao, lembrete…).
+ * Onde entra: item_comunicar_cliente e queue_message.
+ * Por que existe: templates editáveis nas settings sem hardcode na fila.
+ */
 function template_text(array $db, string $id): string
 {
     foreach ($db['templates'] as $row) {
@@ -1667,6 +2069,11 @@ function template_text(array $db, string $id): string
     return '';
 }
 
+/**
+ * Para que serve: persiste alterações (remoto store_gravar ou $_SESSION) e dispara push.
+ * Onde entra: com_db após callback e persistir_acesso_motorista.
+ * Por que existe: marca sync Sheets, protege senhas e atualiza cache da requisição.
+ */
 function save_db(array $db, string $acao = ''): void
 {
     senhas_proteger_documento($db);
@@ -1700,6 +2107,11 @@ function save_db(array $db, string $acao = ''): void
     }
 }
 
+/**
+ * Para que serve: lista ids de reservas ligadas a motorista, cliente ou veículo.
+ * Onde entra: confirmação antes de excluir cadastro em ops.
+ * Por que existe: aviso “ainda usado em #123” evita apagar referência órfã.
+ */
 function reservas_que_usam(array $db, string $tipo, int $id): array
 {
     $saida = [];
@@ -1720,6 +2132,11 @@ function reservas_que_usam(array $db, string $tipo, int $id): array
     return $saida;
 }
 
+/**
+ * Para que serve: acha índice numérico de um item em lista pelo campo id.
+ * Onde entra: acao_legada e ops ao atualizar/apagar registros em arrays.
+ * Por que existe: evitar foreach duplicado em centenas de cases.
+ */
 function index_of(array $list, int $id): ?int
 {
     foreach ($list as $i => $row) {
@@ -1730,6 +2147,11 @@ function index_of(array $list, int $id): ?int
     return null;
 }
 
+/**
+ * Para que serve: lê se automação (confirmacao, whatsapp_d1…) está ativa no $db.
+ * Onde entra: whatsapp_fila, apply_status_side_effects e toggles em configuracoes.
+ * Por que existe: comportamento padrão whatsapp_criacao ligado até existir registro.
+ */
 function auto_on(array $db, string $id): bool
 {
     foreach ($db['automacoes'] as $row) {
@@ -1741,6 +2163,11 @@ function auto_on(array $db, string $id): bool
     return $id === 'whatsapp_criacao';
 }
 
+/**
+ * Para que serve: substitui {cliente}, {data}, {valor}… no texto do template.
+ * Onde entra: mensagens agendadas, WhatsApp ao cliente e previews.
+ * Por que existe: mesmas variáveis em templates e fila interna mensagens.
+ */
 function apply_template(string $text, array $trip, array $db): string
 {
     $motorista = 'a definir';
@@ -1764,6 +2191,11 @@ function apply_template(string $text, array $trip, array $db): string
     ]);
 }
 
+/**
+ * Para que serve: adiciona linha em $db['mensagens'] com template aplicado.
+ * Onde entra: apply_status_side_effects ao mudar status da reserva.
+ * Por que existe: histórico interno de comunicações planejadas (não só WhatsApp).
+ */
 function queue_message(array &$db, string $templateId, array $trip, string $quando, string $prefix = ''): void
 {
     $tpl = null;
@@ -1786,6 +2218,11 @@ function queue_message(array &$db, string $templateId, array $trip, string $quan
     ];
 }
 
+/**
+ * Para que serve: dispara templates e atendimento ao mudar status da viagem.
+ * Onde entra: set_transfer_status e update_transfer no ops.
+ * Por que existe: confirmacao/lembrete automáticos conforme automacoes ligadas.
+ */
 function apply_status_side_effects(array &$db, array $trip, string $old, string $new): void
 {
     $now = today()->format('Y-m-d') . ' ' . (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('H:i');
@@ -1805,6 +2242,11 @@ function apply_status_side_effects(array &$db, array $trip, string $old, string 
     }
 }
 
+/**
+ * Para que serve: processa todo POST do painel (login, logout, ações com_db).
+ * Onde entra: bootstrap após includes, exceto quando index trata chat/campanha à parte.
+ * Por que existe: um funil CSRF + permissões antes de executar_acao gravar no banco.
+ */
 function handle_post(): void
 {
     if ((string) ($_GET['p'] ?? '') === 'chat') {
@@ -2200,6 +2642,11 @@ function handle_post(): void
     redirect(url_sem_dialogo(safe_back(href('agenda'))));
 }
 
+/**
+ * Para que serve: roteia action para ops_dispatch ou acao_legada com checagem de papel.
+ * Onde entra: callback de com_db chamado por handle_post.
+ * Por que existe: separar ações novas em ops.php do switch grande legado.
+ */
 function executar_acao(array &$db, string $action): array
 {
     if (!eh_master() && acao_somente_master($action)) {
@@ -2215,6 +2662,11 @@ function executar_acao(array &$db, string $action): array
     return acao_legada($db, $action);
 }
 
+/**
+ * Para que serve: switch com dezenas de ações antigas ainda não migradas para ops.
+ * Onde entra: executar_acao quando ops_dispatch não reconhece a action.
+ * Por que existe: compatibilidade gradual sem um único arquivo gigante só em ops.
+ */
 function acao_legada(array &$db, string $action): array
 {
     $err = null;
