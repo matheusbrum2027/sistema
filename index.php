@@ -110,7 +110,7 @@ if ((string) ($_GET['p'] ?? '') === 'marca') {
         }
     }
     header('Content-Type: ' . $tipo);
-    header('Cache-Control: public, max-age=86400');
+    header('Cache-Control: public, max-age=7200');
     header('X-Content-Type-Options: nosniff');
     echo $bin;
     exit;
@@ -137,6 +137,7 @@ if (isset($_GET['cron'])) {
     }
     session_write_close();
     try {
+        $cacheLimpou = cache_limpeza_agendada();
         $eco = null;
         try {
             $eco = store_rpc('fln_eco', ['p_chave' => 'cron', 'p_base' => store_base()], 8);
@@ -161,7 +162,7 @@ if (isset($_GET['cron'])) {
                 } catch (Throwable) {
                     $presenca = ['ok' => false];
                 }
-                echo json_encode(['ok' => true, 'enviados' => 0, 'eco' => true, 'presenca' => $presenca, 'em' => date('Y-m-d H:i')]);
+                echo json_encode(['ok' => true, 'enviados' => 0, 'eco' => true, 'presenca' => $presenca, 'cache' => $cacheLimpou, 'em' => date('Y-m-d H:i')]);
                 exit;
             }
         }
@@ -203,7 +204,7 @@ if (isset($_GET['cron'])) {
             store_rpc('fln_eco_marcar', ['p_chave' => 'cron', 'p_base' => store_base()], 8);
         } catch (Throwable) {
         }
-        echo json_encode(['ok' => true, 'enviados' => $enviados, 'sheets' => $sheetsOk, 'drive' => $drive, 'presenca' => $presenca, 'em' => date('Y-m-d H:i')]);
+        echo json_encode(['ok' => true, 'enviados' => $enviados, 'sheets' => $sheetsOk, 'drive' => $drive, 'presenca' => $presenca, 'cache' => $cacheLimpou, 'em' => date('Y-m-d H:i')]);
     } catch (Throwable $e) {
         error_log('fln cron: ' . $e->getMessage());
         http_response_code(503);
@@ -627,7 +628,7 @@ if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !pre
             redirect(href('entrar'));
         }
     }
-    $db = [
+    $db = $current === 'entrar' ? entrada_db_publico() : [
         'settings' => ['nome' => 'Transfer FLN'],
         'motoristas' => [],
         'automacoes' => [],

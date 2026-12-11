@@ -2096,6 +2096,9 @@ function save_db(array $db, string $acao = ''): void
     } else {
         $_SESSION['db'] = $db;
     }
+    if (in_array($acaoNorm, ['save_entrada', 'save_conta', 'remove_logo'], true)) {
+        entrada_cache_esquecer();
+    }
     db_request_cache($db);
     if (!empty($GLOBALS['fln_push_dentro'])) {
         return;

@@ -113,6 +113,102 @@ function store_leitura_dir(): string
     return $dir;
 }
 
+/**
+ * Para que serve: apaga as cópias locais de leitura e a marca da página de entrada.
+ * Onde entra: cache_limpeza_agendada no cron e a gravação da página de entrada.
+ * Por que existe: a cópia em disco não pode ficar servindo dados de horas atrás.
+ */
+function cache_leitura_apagar(): void
+{
+    $dir = store_leitura_dir();
+    foreach (glob($dir . DIRECTORY_SEPARATOR . '*.json') ?: [] as $arq) {
+        if (is_string($arq) && is_file($arq)) {
+            @unlink($arq);
+        }
+    }
+    $GLOBALS['fln_copia'] = [];
+}
+
+/**
+ * Para que serve: limpa o cache local a cada 2 horas, e só uma vez entre 0h e 6h.
+ * Onde entra: o cron do painel, antes do atalho que pula o resto da tarefa.
+ * Por que existe: de dia o painel acompanha o banco; de madrugada uma limpeza basta.
+ */
+function cache_limpeza_agendada(): bool
+{
+    $zona = new DateTimeZone('America/Sao_Paulo');
+    $agora = new DateTimeImmutable('now', $zona);
+    $marca = store_leitura_dir() . DIRECTORY_SEPARATOR . 'limpeza.txt';
+    $ultimo = is_file($marca) ? (int) file_get_contents($marca) : 0;
+    $hora = (int) $agora->format('G');
+    if ($hora < 6) {
+        $inicio = $agora->setTime(0, 0);
+        if ($ultimo >= $inicio->getTimestamp()) {
+            return false;
+        }
+    } elseif ($ultimo > 0 && ($agora->getTimestamp() - $ultimo) < 7200) {
+        return false;
+    }
+    cache_leitura_apagar();
+    @file_put_contents($marca, (string) $agora->getTimestamp(), LOCK_EX);
+    return true;
+}
+
+/**
+ * Para que serve: documento mínimo da tela de login, com a marca salva nas configurações.
+ * Onde entra: index.php na página pública de entrada, no lugar do texto fixo.
+ * Por que existe: essa página não carregava o banco, então a imagem nova nunca aparecia.
+ */
+function entrada_db_publico(): array
+{
+    $vazio = [
+        'settings' => ['nome' => 'Transfer FLN'],
+        'motoristas' => [],
+        'automacoes' => [],
+        'transfers' => [],
+        'avisos' => [],
+    ];
+    $path = store_leitura_dir() . DIRECTORY_SEPARATOR . 'entrada.json';
+    if (is_file($path)) {
+        $guardado = json_decode((string) file_get_contents($path), true);
+        if (is_array($guardado['settings'] ?? null)) {
+            $vazio['settings'] = $guardado['settings'];
+            return $vazio;
+        }
+    }
+    try {
+        $db = load_db(true, false, 'casca');
+    } catch (Throwable) {
+        return $vazio;
+    }
+    $s = is_array($db['settings'] ?? null) ? $db['settings'] : [];
+    $settings = ['nome' => trim((string) ($s['nome'] ?? '')) !== '' ? (string) $s['nome'] : 'Transfer FLN'];
+    foreach (['entrada_frase', 'entrada_convite', 'tem_logo_entrada', 'marca_v', 'logo_entrada'] as $chave) {
+        if (array_key_exists($chave, $s)) {
+            $settings[$chave] = $s[$chave];
+        }
+    }
+    $vazio['settings'] = $settings;
+    $json = json_encode(['settings' => $settings], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($json !== false) {
+        @file_put_contents($path, $json, LOCK_EX);
+    }
+    return $vazio;
+}
+
+/**
+ * Para que serve: descarta a marca em cache da página de entrada.
+ * Onde entra: save_db ao gravar a entrada, a conta ou remover uma imagem.
+ * Por que existe: a próxima visita ao login precisa ver a imagem que acabou de ser salva.
+ */
+function entrada_cache_esquecer(): void
+{
+    $path = store_leitura_dir() . DIRECTORY_SEPARATOR . 'entrada.json';
+    if (is_file($path)) {
+        @unlink($path);
+    }
+}
+
 function store_cota_local(string $chave, int $limite): bool
 {
     $hora = gmdate('Y-m-d-H');
