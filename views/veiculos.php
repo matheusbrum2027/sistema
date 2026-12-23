@@ -61,7 +61,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-v
     <header class="dialog-h dlg-top">
       <div>
         <h2><?= $edit ? 'Editar veículo' : 'Novo veículo' ?></h2>
-        <p>Apelido, placa, modelo, ano e lugares são obrigatórios. O tipo é o mesmo da reserva.</p>
+        <p>Obrigatório: apelido, placa, marca, modelo, cor, ano, lugares, CRLV e seguro APP. Em Florianópolis o carro de turismo pode ter no máximo 8 anos.</p>
       </div>
       <button class="dlg-x" type="button" data-close-dialog aria-label="Fechar">×</button>
     </header>
@@ -72,10 +72,15 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-v
       <div class="form-grid">
         <label class="field">Apelido * <input name="apelido" required maxlength="40" value="<?= e($edit['apelido'] ?? '') ?>" placeholder="Spin 01"></label>
         <label class="field">Placa * <input name="placa" required minlength="7" maxlength="8" value="<?= e($edit['placa'] ?? '') ?>" placeholder="ABC1D23"></label>
-        <label class="field">Marca <input name="marca" maxlength="40" value="<?= e($edit['marca'] ?? '') ?>" placeholder="Chevrolet"></label>
+        <label class="field">Marca * <input name="marca" required maxlength="40" value="<?= e($edit['marca'] ?? '') ?>" placeholder="Chevrolet"></label>
         <label class="field">Modelo * <input name="modelo" required maxlength="40" value="<?= e($edit['modelo'] ?? '') ?>" placeholder="Spin LT"></label>
-        <label class="field">Cor <input name="cor" maxlength="20" value="<?= e($edit['cor'] ?? '') ?>" placeholder="Branco"></label>
-        <label class="field">Ano * <input type="number" name="ano" required min="1990" max="<?= (int) today()->format('Y') + 1 ?>" value="<?= e((string) ($edit['ano'] ?? 2022)) ?>" placeholder="2022"></label>
+        <label class="field">Cor * <input name="cor" required maxlength="20" value="<?= e($edit['cor'] ?? '') ?>" placeholder="Branco"></label>
+        <label class="field">Ano * <input type="number" name="ano" required min="<?= conformidade_ano_minimo() ?>" max="<?= (int) today()->format('Y') + 1 ?>" value="<?= e((string) ($edit['ano'] ?? today()->format('Y'))) ?>" placeholder="<?= e(today()->format('Y')) ?>"></label>
+        <label class="field">CRLV * <input name="crlv" required maxlength="20" value="<?= e($edit['crlv'] ?? '') ?>" placeholder="Número do CRLV"></label>
+        <label class="field">Validade do CRLV * <input type="date" name="crlv_validade" required value="<?= e($edit['crlv_validade'] ?? '') ?>"></label>
+        <label class="field">Seguro APP * <input name="seguro_app" required maxlength="80" value="<?= e($edit['seguro_app'] ?? '') ?>" placeholder="Seguradora e apólice"></label>
+        <label class="field">Validade do seguro * <input type="date" name="seguro_validade" required value="<?= e($edit['seguro_validade'] ?? '') ?>"></label>
+        <p class="hint full">O seguro APP de passageiros é obrigatório. O DPVAT não está sendo cobrado e não entra neste cadastro.</p>
       </div>
       <h3 class="sec-title">Uso na reserva</h3>
       <div class="form-grid">

@@ -68,7 +68,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-m
     <header class="dialog-h dlg-top">
       <div>
         <h2><?= $edit ? 'Editar motorista' : 'Cadastrar motorista' ?></h2>
-        <p>Obrigatório: nome, CPF e telefone. O e-mail, quando informado, vira o login. A senha temporária aparece só uma vez na faixa fixa do topo, por 1 minuto.</p>
+        <p>Obrigatório: nome, CPF, telefone, nascimento, CNH B ou superior com EAR, validade da CNH, certidão criminal e inscrição no INSS. O e-mail, quando informado, vira o login.</p>
       </div>
       <button class="dlg-x" type="button" data-close-dialog aria-label="Fechar">×</button>
     </header>
@@ -86,7 +86,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-m
           <label class="field full">Nome completo * <input name="nome" required maxlength="80" value="<?= e($edit['nome'] ?? '') ?>" placeholder="Fábio Luiz de Oliveira"></label>
           <label class="field">CPF * <input name="cpf" required maxlength="20" value="<?= e($edit['cpf'] ?? '') ?>" placeholder="000.000.000-00"></label>
           <label class="field">RG <input name="rg" maxlength="20" value="<?= e($edit['rg'] ?? '') ?>" placeholder="0.000.000"></label>
-          <label class="field">Data de nascimento <input type="date" name="nascimento" value="<?= e($edit['nascimento'] ?? '') ?>"></label>
+          <label class="field">Data de nascimento * <input type="date" name="nascimento" required value="<?= e($edit['nascimento'] ?? '') ?>"></label>
           <label class="field">Telefone * <input name="telefone" required maxlength="30" value="<?= e($edit['telefone'] ?? '') ?>" placeholder="(11) 99999-0000"></label>
           <label class="field full">E-mail <input type="email" name="email" maxlength="80" value="<?= e($edit['email'] ?? '') ?>" placeholder="motorista@email.com" autocomplete="off"></label>
           <label class="field full">Nova senha <input type="text" name="nova_senha" maxlength="72" minlength="10" autocomplete="off" placeholder="<?= $edit ? 'Em branco mantém a senha atual' : 'Em branco gera uma senha temporária' ?>"></label>
@@ -112,7 +112,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-m
       <div data-form-pane="documentos" hidden>
         <h3 class="sec-title">CNH</h3>
         <div class="form-grid">
-          <label class="field">Número da CNH <input name="cnh" maxlength="20" value="<?= e($edit['cnh'] ?? '') ?>" placeholder="00000000000"></label>
+          <label class="field">Número da CNH * <input name="cnh" maxlength="20" value="<?= e($edit['cnh'] ?? '') ?>" placeholder="00000000000"></label>
           <label class="field">Categoria
             <select name="categoria">
               <?php foreach (['A','B','C','D','E','AB','AC','AD','AE'] as $cat): ?>
@@ -120,7 +120,11 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-m
               <?php endforeach; ?>
             </select>
           </label>
-          <label class="field">Validade <input type="date" name="cnh_validade" value="<?= e($edit['cnh_validade'] ?? '') ?>"></label>
+          <label class="field">Validade da CNH * <input type="date" name="cnh_validade" value="<?= e($edit['cnh_validade'] ?? '') ?>"></label>
+          <label class="field full checkline"><input type="checkbox" name="ear" value="1"<?= !empty($edit['ear']) ? ' checked' : '' ?>> CNH com atividade remunerada (EAR) *</label>
+          <label class="field">Certidão criminal * <input name="certidao" maxlength="40" value="<?= e($edit['certidao'] ?? '') ?>" placeholder="Número ou protocolo"></label>
+          <label class="field">Validade da certidão * <input type="date" name="certidao_validade" value="<?= e($edit['certidao_validade'] ?? '') ?>"></label>
+          <label class="field full">Inscrição no INSS * <input name="inss" maxlength="20" value="<?= e($edit['inss'] ?? '') ?>" placeholder="NIT ou PIS"></label>
           <label class="field">Situação na frota
             <select name="status">
               <option value="ativo"<?= ($edit['status'] ?? 'ativo') === 'ativo' ? ' selected' : '' ?>>Ativo</option>
@@ -152,3 +156,22 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-m
     </footer>
   </form>
 </dialog>
+<script>
+(function () {
+  const form = document.getElementById('form-mot');
+  if (!form) return;
+  form.addEventListener('submit', (ev) => {
+    const cnh = (form.querySelector('[name=cnh]')?.value || '').trim();
+    const validade = (form.querySelector('[name=cnh_validade]')?.value || '').trim();
+    const ear = form.querySelector('[name=ear]')?.checked;
+    const certidao = (form.querySelector('[name=certidao]')?.value || '').trim();
+    const certVal = (form.querySelector('[name=certidao_validade]')?.value || '').trim();
+    const inss = (form.querySelector('[name=inss]')?.value || '').trim();
+    if (!cnh || !validade || !ear || !certidao || !certVal || !inss) {
+      ev.preventDefault();
+      form.querySelector('[data-form-tab=documentos]')?.click();
+      alert('Preencha CNH, validade, EAR, certidão criminal e inscrição no INSS.');
+    }
+  });
+})();
+</script>

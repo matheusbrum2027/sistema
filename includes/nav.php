@@ -104,6 +104,7 @@ function navigation(): array
                     'items' => [
                         nav_item('integrador', 'Integrador', 'zap', 'Reservas que chegam de outras plataformas.', 'views/integrador.php'),
                         nav_item('configuracoes', 'Configurações', 'sliders', 'Dados da empresa e da operação.', 'views/configuracoes.php'),
+                        nav_item('conformidade', 'Conformidade', 'file', 'Cadastro, reserva, recibo e registros exigidos na operação.', 'views/conformidade.php'),
                         nav_item('funcionarios', 'Funcionários', 'users', 'Acessos ao painel. O administrador master não pode ser removido.', 'views/funcionarios.php'),
                         nav_item('automacoes', 'Automações', 'zap', 'Regras locais disparadas pela mudança de status das viagens.', 'views/automacoes.php'),
                         nav_item('comunicador', 'Comunicador', 'monitor', 'Modelos de mensagem e registros gerados neste computador.', 'views/comunicador.php'),
@@ -207,6 +208,16 @@ function route_map(): array
         'group' => '',
         'bare' => true,
         'site' => true,
+    ];
+    $map['privacidade'] = [
+        'id' => 'privacidade',
+        'title' => 'Privacidade',
+        'icon' => 'file',
+        'subtitle' => '',
+        'view' => 'views/privacidade.php',
+        'filters' => false,
+        'group' => '',
+        'bare' => true,
     ];
     $map['aplicativo'] = [
         'id' => 'aplicativo',

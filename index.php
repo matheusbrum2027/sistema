@@ -555,7 +555,7 @@ if (!isset($routes[$current]) || $current === 'abrangencia') {
     $current = 'agenda';
 }
 $role = (string) ($_SESSION['role'] ?? 'admin');
-$paginasPublicas = ['entrar', 'seja-motorista', 'aplicativo', 'verificar', 'rastrear'];
+$paginasPublicas = ['entrar', 'seja-motorista', 'aplicativo', 'verificar', 'rastrear', 'privacidade'];
 if (!painel_tem_landing() && in_array($current, ['seja-motorista', 'aplicativo'], true)) {
     redirect(href('entrar'));
 }
@@ -565,7 +565,7 @@ if (!in_array($current, $paginasPublicas, true) && empty($_SESSION['auth'])) {
 if ($current === 'entrar' && !empty($_SESSION['auth'])) {
     redirect(href('agenda'));
 }
-if ($role === 'motorista' && !in_array($current, ['entrar', 'agenda', 'seja-motorista', 'aplicativo', 'verificar', 'rastrear'], true)) {
+if ($role === 'motorista' && !in_array($current, ['entrar', 'agenda', 'seja-motorista', 'aplicativo', 'verificar', 'rastrear', 'privacidade'], true)) {
     redirect(href('agenda'));
 }
 if (!eh_master() && in_array($current, paginas_somente_master(), true)) {
@@ -615,7 +615,13 @@ if ($soltarSessaoAntes) {
     sessao_preparar_get($current, []);
     session_write_close();
 }
-if (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !preg_match('/^[a-f0-9]{32}$/', $acessoLogin)) {
+if ($current === 'privacidade') {
+    try {
+        $db = load_db(true, false, 'casca');
+    } catch (Throwable) {
+        $db = ['settings' => ['nome' => 'Transfer FLN'], 'motoristas' => [], 'automacoes' => [], 'transfers' => [], 'avisos' => []];
+    }
+} elseif (in_array($current, ['entrar', 'seja-motorista', 'aplicativo'], true) && !preg_match('/^[a-f0-9]{32}$/', $acessoLogin)) {
     if ($current === 'entrar' && (string) ($_GET['etapa'] ?? '') === '2fa' && (string) ($_GET['cancelar'] ?? '') !== '1') {
         try {
             $db2fa = load_db(true, false, 'casca');

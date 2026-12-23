@@ -228,10 +228,10 @@ $faixa = ['Aeroporto Hercílio Luz', 'Jurerê', 'Lagoa da Conceição', 'Campech
             <div class="sm-form-group-title">Seus dados</div>
             <div class="sm-field"><label for="nome">Nome completo</label><input id="nome" name="nome" required maxlength="80" placeholder="Seu nome" autocomplete="name"></div>
             <div class="sm-field"><label for="telefone">WhatsApp</label><input id="telefone" name="telefone" required maxlength="30" placeholder="(48) 99999-0000" autocomplete="tel"></div>
-            <div class="sm-field"><label for="email">E-mail</label><input id="email" name="email" type="email" maxlength="80" placeholder="voce@email.com" autocomplete="email"></div>
+            <div class="sm-field"><label for="email">E-mail *</label><input id="email" name="email" type="email" required maxlength="80" placeholder="voce@email.com" autocomplete="email"></div>
             <div class="sm-field"><label for="cidade">Cidade</label><input id="cidade" name="cidade" maxlength="60" placeholder="Florianópolis"></div>
-            <div class="sm-field"><label for="cpf">CPF</label><input id="cpf" name="cpf" maxlength="20" placeholder="000.000.000-00"></div>
-            <div class="sm-field"><label for="cnh">CNH</label><input id="cnh" name="cnh" maxlength="20" placeholder="Número da CNH"></div>
+            <div class="sm-field"><label for="cpf">CPF *</label><input id="cpf" name="cpf" required maxlength="20" placeholder="000.000.000-00"></div>
+            <div class="sm-field"><label for="cnh">CNH *</label><input id="cnh" name="cnh" required maxlength="20" placeholder="Número da CNH"></div>
             <div class="sm-field">
               <label for="categoria">Categoria CNH</label>
               <select id="categoria" name="categoria">
@@ -249,9 +249,9 @@ $faixa = ['Aeroporto Hercílio Luz', 'Jurerê', 'Lagoa da Conceição', 'Campech
               </select>
             </div>
             <div class="sm-form-group-title">Dados do veículo</div>
-            <div class="sm-field"><label for="veiculo_modelo">Modelo</label><input id="veiculo_modelo" name="veiculo_modelo" maxlength="60" placeholder="Toyota Corolla"></div>
-            <div class="sm-field"><label for="veiculo_placa">Placa</label><input id="veiculo_placa" name="veiculo_placa" maxlength="12" placeholder="ABC1D23" style="text-transform:uppercase"></div>
-            <div class="sm-field"><label for="veiculo_ano">Ano</label><input id="veiculo_ano" name="veiculo_ano" maxlength="4" placeholder="2022" inputmode="numeric"></div>
+            <div class="sm-field"><label for="veiculo_modelo">Modelo *</label><input id="veiculo_modelo" name="veiculo_modelo" required maxlength="60" placeholder="Toyota Corolla"></div>
+            <div class="sm-field"><label for="veiculo_placa">Placa *</label><input id="veiculo_placa" name="veiculo_placa" required maxlength="12" placeholder="ABC1D23" style="text-transform:uppercase"></div>
+            <div class="sm-field"><label for="veiculo_ano">Ano *</label><input id="veiculo_ano" name="veiculo_ano" required maxlength="4" min="<?= conformidade_ano_minimo() ?>" placeholder="<?= conformidade_ano_minimo() ?>" inputmode="numeric"></div>
             <div class="sm-field"><label for="veiculo_cor">Cor</label><input id="veiculo_cor" name="veiculo_cor" maxlength="30" placeholder="Preto"></div>
             <div class="sm-field"><label for="veiculo_lugares">Lugares</label><input id="veiculo_lugares" name="veiculo_lugares" type="number" min="1" max="20" placeholder="4"></div>
             <div class="sm-field"><label for="reuniao_pref">Preferência de reunião</label><input id="reuniao_pref" name="reuniao_pref" maxlength="120" placeholder="Ex.: terça à tarde ou quinta de manhã"></div>
@@ -262,7 +262,7 @@ $faixa = ['Aeroporto Hercílio Luz', 'Jurerê', 'Lagoa da Conceição', 'Campech
           </div>
           <div class="sm-form-actions">
             <button class="sm-btn" type="submit">Enviar inscrição</button>
-            <span class="sm-form-hint">A candidatura aparece para a operação em Solicitação de motoristas.</span>
+            <span class="sm-form-hint">A candidatura aparece para a operação em Solicitação de motoristas. <a href="<?= e(href('privacidade')) ?>">Privacidade</a></span>
           </div>
         </form>
       </div>

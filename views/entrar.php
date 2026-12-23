@@ -139,7 +139,7 @@ $segRestantes = 30 - (time() % 30);
       </div>
     </form>
     <?php if (!$etapa2fa && !$recuperar): ?>
-    <p class="auth-seguro">Login com usuário, senha e código visual. Se a 2FA estiver ativa, o autenticador pede o código depois.</p>
+    <p class="auth-seguro">Login com usuário, senha e código visual. Se a 2FA estiver ativa, o autenticador pede o código depois. <a href="<?= e(href('privacidade')) ?>">Privacidade</a></p>
     <?php endif; ?>
   </div>
 </section>
