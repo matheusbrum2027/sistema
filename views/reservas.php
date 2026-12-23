@@ -257,7 +257,7 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-r
             <td class="col-fixo" data-label="Categoria"><span class="tag"><?= e(trim((string) ($trip['categoria'] ?? '')) !== '' ? (string) $trip['categoria'] : '—') ?></span></td>
             <td class="col-rota" data-label="Trajeto"><span class="clip" title="<?= e($trip['origem'] . ' → ' . $trip['destino']) ?>"><?= e($trip['origem']) ?> → <?= e($trip['destino']) ?></span></td>
             <td class="col-fixo col-quando" data-label="Data"><?= e(br_date((string) $trip['data'])) ?> <span class="hint"><?= e(substr((string) $trip['hora'], 0, 5)) ?></span></td>
-            <td class="col-mot" data-label="Motorista"><span class="clip" title="<?= e(nome_motorista($db, $trip['motorista_id']) . ' · ' . conformidade_veiculo_rotulo($db, $trip['veiculo_id'] ?? 0)) ?>"><?= e(nome_motorista($db, $trip['motorista_id'])) ?><?php $veiLista = conformidade_veiculo_rotulo($db, $trip['veiculo_id'] ?? 0); if ($veiLista !== ''): ?><br><span class="hint"><?= e($veiLista) ?></span><?php endif; ?></span></td>
+            <td class="col-mot" data-label="Motorista"><span class="clip" title="<?= e(nome_motorista($db, $trip['motorista_id'])) ?>"><?= e(nome_motorista($db, $trip['motorista_id'])) ?></span></td>
             <td class="col-fixo" data-label="Valor"><?= e(brl((float) $trip['valor'])) ?></td>
             <td class="col-fixo col-pgto" data-label="Pgto"><?php $pgto = rotulo_forma_pgto($trip); ?><?= $pgto !== '' ? e($pgto) : '—' ?></td>
             <td class="col-fixo" data-label="Status"><?= status_badge((string) $trip['status']) ?></td>
@@ -371,22 +371,8 @@ if (pode_ver_financeiro() && is_array($edit)) {
 $frotaEngate = [];
 foreach ($db['motoristas'] as $m) {
     $mid = (int) $m['id'];
-    $aptoMot = ($m['status'] ?? 'ativo') === 'ativo' && conformidade_motorista_erro($m) === '';
-    if ($aptoMot || in_array($mid, $timeEdit, true)) {
+    if (($m['status'] ?? 'ativo') === 'ativo' || in_array($mid, $timeEdit, true)) {
         $frotaEngate[] = ['id' => $mid, 'nome' => (string) $m['nome']];
-    }
-}
-$frotaVeiculos = [];
-$veiculoEdit = (int) (is_array($edit) ? ($edit['veiculo_id'] ?? 0) : 0);
-foreach ($db['veiculos'] as $v) {
-    $vid = (int) ($v['id'] ?? 0);
-    $apto = ($v['status'] ?? '') === 'ativo' && conformidade_veiculo_erro($v) === '';
-    if ($vid > 0 && ($apto || $vid === $veiculoEdit)) {
-        $frotaVeiculos[] = [
-            'id' => $vid,
-            'rotulo' => conformidade_veiculo_rotulo($db, $vid),
-            'lugares' => (int) ($v['lugares'] ?? 0),
-        ];
     }
 }
 $catsOk = array_keys(categorias_veiculo());
@@ -616,11 +602,11 @@ $catEdit = in_array($catAtual, $catsOk, true) ? $catAtual : '';
           <option value="parceiro"<?= ($edit['quem'] ?? '') === 'parceiro' ? ' selected' : '' ?>>Parceiro</option>
         </select>
       </label>
-      <p class="hint" id="hint-parceiro" hidden>Parceiro não tem vínculo com motorista da plataforma. O veículo da viagem continua obrigatório.</p>
+      <p class="hint" id="hint-parceiro" hidden>Parceiro não tem vínculo com motorista da plataforma.</p>
       <div id="bloco-motorista">
         <input type="hidden" name="equipe_modo" value="1">
         <input type="hidden" name="repasse" id="repasse-hidden" value="<?= e(pode_ver_financeiro() && $edit ? number_format((float) ($edit['repasse'] ?? 0), 2, ',', '') : '0,00') ?>">
-        <p class="hint" id="engate-passo">Digite o nome e toque no motorista. Ao colocar o motorista, informe o repasse e o veículo daquele trecho. Sem veículo a reserva não é salva.</p>
+        <p class="hint" id="engate-passo">Digite o nome e toque no motorista. Se houver mais de um trecho, toque em seguida no trecho. O repasse fica em cada nome colocado.</p>
         <div class="engate">
           <div class="engate-pool" id="engate-pool">
             <label class="engate-busca-rotulo" for="engate-busca">Motorista</label>
@@ -713,7 +699,7 @@ foreach ($db['motoristas'] as $m) {
     $nomesMot[(int) $m['id']] = (string) $m['nome'];
 }
 ?>
-<script type="application/json" id="ocupacao-motoristas"><?= json_encode(['intervalo' => intervalo_motorista($db), 'editando' => (int) ($edit['id'] ?? 0), 'nomes' => $nomesMot, 'ocupacao' => $ocupacao, 'perna' => $pernaForm, 'ordem' => $ordemForm, 'time' => $timeEdit, 'repasse' => pode_ver_financeiro() && $edit ? number_format((float) ($edit['repasse'] ?? 0), 2, ',', '') : '0,00', 'repasses' => $repassesForm === [] ? new stdClass() : $repassesForm, 'veiculos' => $frotaVeiculos, 'veiculo' => $veiculoEdit], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="ocupacao-motoristas"><?= json_encode(['intervalo' => intervalo_motorista($db), 'editando' => (int) ($edit['id'] ?? 0), 'nomes' => $nomesMot, 'ocupacao' => $ocupacao, 'perna' => $pernaForm, 'ordem' => $ordemForm, 'time' => $timeEdit, 'repasse' => pode_ver_financeiro() && $edit ? number_format((float) ($edit['repasse'] ?? 0), 2, ',', '') : '0,00', 'repasses' => $repassesForm === [] ? new stdClass() : $repassesForm], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
 <?php if (is_array($draft)): ?>
 <script type="application/json" id="reserva-rascunho"><?= json_encode($draft, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>
 <?php endif; ?>
@@ -788,15 +774,7 @@ foreach ($db['motoristas'] as $m) {
   form.addEventListener('input', (ev) => { if (ev.target.type === 'date' || ev.target.type === 'time') syncConflito(); });
   form.addEventListener('submit', (ev) => {
     if (typeof guardarRepassesVisuais === 'function') guardarRepassesVisuais();
-    if (typeof guardarVeiculosVisuais === 'function') guardarVeiculosVisuais();
     if (typeof sincronizarEquipe === 'function') sincronizarEquipe();
-    const faltando = chavesAtuais().filter((chave) => !veiculosTrecho[chave]);
-    if (faltando.length) {
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      alert('Selecione o veículo de cada trecho.');
-      return;
-    }
     if (typeof syncRepasseHidden === 'function') syncRepasseHidden();
     if (!syncConflito()) {
       ev.preventDefault();
@@ -821,10 +799,6 @@ foreach ($db['motoristas'] as $m) {
   let ignorarClique = false;
   const times = {};
   const repasses = {};
-  const veiculosTrecho = {};
-  if (dadosOcup.perna && Number(dadosOcup.veiculo) > 0) {
-    veiculosTrecho[dadosOcup.perna] = String(dadosOcup.veiculo);
-  }
   if (dadosOcup.time && dadosOcup.time.length && dadosOcup.perna) {
     times[dadosOcup.perna] = dadosOcup.time.slice();
     repasses[dadosOcup.perna] = {};
@@ -899,25 +873,12 @@ foreach ($db['motoristas'] as $m) {
         rep.value = (repasses[chave] && repasses[chave][id] !== undefined) ? repasses[chave][id] : '0,00';
         oculto.appendChild(rep);
       });
-      const veiculo = document.createElement('input');
-      veiculo.type = 'hidden';
-      veiculo.name = 'veiculo_equipe[' + chave + ']';
-      veiculo.value = veiculosTrecho[chave] || '';
-      oculto.appendChild(veiculo);
     });
     syncRepasseHidden();
-  }
-  function guardarVeiculosVisuais() {
-    if (!alvos) return;
-    alvos.querySelectorAll('.engate-veiculo-select').forEach((campo) => {
-      const chave = campo.dataset.chave || '';
-      if (chave) veiculosTrecho[chave] = campo.value || '';
-    });
   }
   function desenharAlvos() {
     if (!alvos) return;
     guardarRepassesVisuais();
-    guardarVeiculosVisuais();
     alvos.replaceChildren();
     chavesAtuais().forEach((chave, i) => {
       const zona = document.createElement('div');
@@ -959,28 +920,6 @@ foreach ($db['motoristas'] as $m) {
         caixa.appendChild(campo);
         posto.appendChild(topo);
         posto.appendChild(caixa);
-        if (ordem === 0) {
-          const caixaVei = document.createElement('label');
-          caixaVei.className = 'engate-repasse';
-          caixaVei.textContent = 'Veículo da viagem *';
-          const sel = document.createElement('select');
-          sel.className = 'engate-veiculo-select';
-          sel.dataset.chave = chave;
-          const vazio = document.createElement('option');
-          vazio.value = '';
-          vazio.textContent = 'Selecione o veículo';
-          sel.appendChild(vazio);
-          (dadosOcup.veiculos || []).forEach((vei) => {
-            const op = document.createElement('option');
-            op.value = String(vei.id);
-            op.textContent = vei.rotulo + (vei.lugares ? ' · ' + vei.lugares + ' lugares' : '');
-            if (String(veiculosTrecho[chave] || '') === String(vei.id)) op.selected = true;
-            sel.appendChild(op);
-          });
-          sel.addEventListener('change', () => { veiculosTrecho[chave] = sel.value || ''; sincronizarEquipe(); });
-          caixaVei.appendChild(sel);
-          posto.appendChild(caixaVei);
-        }
         lista.appendChild(posto);
       });
       if (!(times[chave] || []).length) {
@@ -990,28 +929,6 @@ foreach ($db['motoristas'] as $m) {
         lista.appendChild(vazio);
       }
       zona.appendChild(lista);
-      if (!(times[chave] || []).length) {
-        const caixaVei = document.createElement('label');
-        caixaVei.className = 'engate-veiculo-vazio';
-        caixaVei.textContent = 'Veículo da viagem *';
-        const sel = document.createElement('select');
-        sel.className = 'engate-veiculo-select';
-        sel.dataset.chave = chave;
-        const opt = document.createElement('option');
-        opt.value = '';
-        opt.textContent = 'Selecione o veículo';
-        sel.appendChild(opt);
-        (dadosOcup.veiculos || []).forEach((vei) => {
-          const op = document.createElement('option');
-          op.value = String(vei.id);
-          op.textContent = vei.rotulo;
-          if (String(veiculosTrecho[chave] || '') === String(vei.id)) op.selected = true;
-          sel.appendChild(op);
-        });
-        sel.addEventListener('change', () => { veiculosTrecho[chave] = sel.value || ''; sincronizarEquipe(); });
-        caixaVei.appendChild(sel);
-        zona.appendChild(caixaVei);
-      }
       alvos.appendChild(zona);
     });
     sincronizarEquipe();
@@ -1088,7 +1005,7 @@ foreach ($db['motoristas'] as $m) {
         desenharAlvos();
         return;
       }
-      if (event.target.closest('.engate-repasse-input, .engate-veiculo-select, .engate-tirar')) return;
+      if (event.target.closest('.engate-repasse-input, .engate-tirar')) return;
       const zona = event.target.closest('.engate-slot');
       if (!zona || !escolhido) return;
       porNoTrecho(zona.dataset.chave, escolhido);
@@ -1222,11 +1139,8 @@ foreach ($db['motoristas'] as $m) {
   }
   function syncQuem() {
     const parceiro = quem.value === 'parceiro';
-    const pool = document.getElementById('engate-pool');
-    if (pool) pool.hidden = parceiro;
+    document.getElementById('bloco-motorista').hidden = parceiro;
     document.getElementById('hint-parceiro').hidden = !parceiro;
-    const passo = document.getElementById('engate-passo');
-    if (passo) passo.hidden = parceiro;
   }
   function syncOrigem() {
     const novo = form.querySelector('[name=origem_cliente]:checked')?.value === 'novo';

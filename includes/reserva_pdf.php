@@ -63,7 +63,6 @@ final class ReservaPdfFolha
         if ($nota !== '') {
             $this->paragrafo($nota, 8.5, false, [0.247, 0.282, 0.337]);
         }
-        $this->paragrafo('Este documento é o recibo da reserva: serviço, veículo, preço e forma de pagamento.', 8.5, false, [0.247, 0.282, 0.337]);
         $this->assinatura();
 
         if (!empty($this->settings['contrato_pdf'])) {

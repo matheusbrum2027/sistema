@@ -1738,14 +1738,6 @@ html[data-theme="dark"] .com-card-mark { background: #1b2028; border-color: #3d4
   padding: 7px 8px; font: 600 13px/1.2 Poppins, sans-serif;
 }
 .engate-vazio { color: var(--muted); font-size: 13px; align-self: center; }
-.engate-veiculo-vazio { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12px; font-weight: 650; }
-.engate-veiculo-select { width: 100%; }
-.skip-link { position: absolute; left: 8px; top: -40px; z-index: 80; background: #111; color: #fff; padding: 8px 12px; }
-.skip-link:focus { top: 8px; }
-:focus-visible { outline: 2px solid #f26b1a; outline-offset: 2px; }
-.conf-lista { display: grid; gap: 12px; }
-.conf-item { padding: 12px 0; border-bottom: 1px solid var(--line, #e4e7ec); }
-.conf-item h3 { margin: 0 0 4px; font-size: 15px; }
 .pay-line input[type="text"], .pay-line input:not([type="checkbox"]) { border: 1px solid var(--line-strong); border-radius: 4px; padding: 6px 8px; }
 .total-line { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #fff; }
 .total-line strong { font-size: 18px; }

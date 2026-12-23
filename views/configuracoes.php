@@ -18,20 +18,15 @@ view_head('', 'Cada bloco salva sozinho. Toque em Editar para liberar os campos.
     <input type="hidden" name="editando" value="0">
     <fieldset class="cfg-lock">
       <label class="field">Nome fantasia <input name="nome" required maxlength="80" value="<?= e($s['nome']) ?>" placeholder="Transfer FLN"></label>
-      <label class="field">Razão social * <input name="razao" required maxlength="120" value="<?= e($s['razao']) ?>" placeholder="Fln Transfer Executivo e Turismo"></label>
-      <label class="field">CNPJ * <input name="cnpj" required maxlength="20" value="<?= e($s['cnpj']) ?>" placeholder="41.581.147/0001-08"></label>
-      <label class="field">Inscrição municipal * <input name="inscricao_municipal" required maxlength="30" value="<?= e($s['inscricao_municipal'] ?? '') ?>" placeholder="Número da inscrição"></label>
-      <label class="field">Regime tributário <input name="regime_tributario" maxlength="40" value="<?= e($s['regime_tributario'] ?? '') ?>" placeholder="Simples, presumido ou real"></label>
-      <label class="field">Encarregado de dados * <input name="encarregado_nome" required maxlength="80" value="<?= e($s['encarregado_nome'] ?? '') ?>" placeholder="Nome do encarregado LGPD"></label>
-      <label class="field">E-mail do encarregado * <input type="email" name="encarregado_email" required maxlength="80" value="<?= e($s['encarregado_email'] ?? '') ?>" placeholder="privacidade@empresa.com"></label>
+      <label class="field">Razão social <input name="razao" maxlength="120" value="<?= e($s['razao']) ?>" placeholder="Fln Transfer Executivo e Turismo"></label>
+      <label class="field">CNPJ <input name="cnpj" maxlength="20" value="<?= e($s['cnpj']) ?>" placeholder="41.581.147/0001-08"></label>
       <label class="field">Representante legal <input name="rep_legal" maxlength="80" value="<?= e($s['rep_legal'] ?? '') ?>" placeholder="Matheus Brum"></label>
-      <label class="field">Telefone * <input name="telefone" required maxlength="30" value="<?= e($s['telefone']) ?>" placeholder="(48) 98822-2934"></label>
+      <label class="field">Telefone <input name="telefone" maxlength="30" value="<?= e($s['telefone']) ?>" placeholder="(48) 98822-2934"></label>
       <label class="field">WhatsApp <input name="whatsapp" maxlength="30" value="<?= e($s['whatsapp'] ?? '') ?>" placeholder="(48) 98822-2934"></label>
-      <label class="field">E-mail * <input type="email" name="email" required maxlength="80" value="<?= e($s['email']) ?>" placeholder="flnexecutivoads@gmail.com"></label>
-      <label class="field">Cidade * <input name="cidade" required maxlength="60" value="<?= e($s['cidade']) ?>" placeholder="Florianópolis"></label>
+      <label class="field">E-mail <input type="email" name="email" maxlength="80" value="<?= e($s['email']) ?>" placeholder="flnexecutivoads@gmail.com"></label>
+      <label class="field">Cidade <input name="cidade" maxlength="60" value="<?= e($s['cidade']) ?>" placeholder="Florianópolis"></label>
       <label class="field">UF <input name="uf" maxlength="2" value="<?= e($s['uf']) ?>" placeholder="SC"></label>
-      <label class="field full">Endereço * <input name="endereco" required maxlength="160" value="<?= e($s['endereco']) ?>" placeholder="Servidão Estação Lua Clara, Rio Vermelho, Florianópolis - SC, 88060"></label>
-      <p class="hint full">CNPJ, inscrição municipal e endereço entram no recibo. A transição para IBS e CBS (LC 214/2025) fica registrada no regime tributário informado aqui. O painel não emite nota fiscal sozinho.</p>
+      <label class="field full">Endereço <input name="endereco" maxlength="160" value="<?= e($s['endereco']) ?>" placeholder="Servidão Estação Lua Clara, Rio Vermelho, Florianópolis - SC, 88060"></label>
       <p class="cfg-split">Identidade visual</p>
       <label class="field">Logo do PDF <input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
       <label class="field">Logo lateral <input type="file" name="logo_lateral" accept="image/png,image/jpeg,image/webp"></label>

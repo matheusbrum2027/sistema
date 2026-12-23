@@ -498,7 +498,6 @@ function reserva_ficha(array $db, array $trip, bool $painelMotorista = false): a
         ? 'Parceiro'
         : nome_motorista($db, $trip['motorista_id'] ?? 0);
     $motoristas = ['Motorista' => reserva_traco($nomeMotorista)];
-    $motoristas['Veículo'] = reserva_traco(conformidade_veiculo_rotulo($db, $trip['veiculo_id'] ?? 0));
     if (!$painelMotorista && (string) ($trip['quem'] ?? '') !== 'parceiro') {
         $motoristas['Repasse'] = brl($repassePrincipal);
     }
@@ -519,8 +518,6 @@ function reserva_ficha(array $db, array $trip, bool $painelMotorista = false): a
     $servico = [
         'Serviço' => 'Transfer — ' . $rotulo,
         'Categoria' => reserva_categoria_rotulo((string) ($trip['categoria'] ?? '')),
-        'Motorista' => reserva_traco($nomeMotorista),
-        'Veículo' => reserva_traco(conformidade_veiculo_rotulo($db, $trip['veiculo_id'] ?? 0)),
         'Telefone' => reserva_traco($telefone),
     ];
     if ($obs !== '') {
@@ -542,12 +539,8 @@ function reserva_ficha(array $db, array $trip, bool $painelMotorista = false): a
         'Pagamento' => reserva_metodo_rotulo($trip),
         'Faturado' => reserva_faturado_rotulo($trip),
         'Status' => reserva_status_rotulo((string) ($trip['status'] ?? '')),
-        'Veículo' => reserva_traco(conformidade_veiculo_rotulo($db, $trip['veiculo_id'] ?? 0)),
         'Criada em' => reserva_criada_txt($trip),
     ];
-    if (conformidade_fora_floripa((string) ($trip['origem'] ?? '') . ' ' . (string) ($trip['destino'] ?? '') . ' ' . (string) ($trip['volta_origem'] ?? '') . ' ' . (string) ($trip['volta_destino'] ?? ''))) {
-        $detalhes['Trecho fora de Florianópolis'] = 'Viagem intermunicipal. Confira a regra estadual de fretamento, inclusive o Decreto 1.342/2021 quando o destino for outra cidade de Santa Catarina.';
-    }
     foreach ($detalhesRota as $chave => $valor) {
         $detalhes[$chave] = $valor;
     }

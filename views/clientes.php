@@ -73,10 +73,10 @@ view_head('<button class="btn btn-primary" type="button" data-open-dialog="dlg-c
               <option value="PJ"<?= ($edit['tipo'] ?? '') === 'PJ' ? ' selected' : '' ?>>Pessoa jurídica</option>
             </select>
           </label>
-          <label class="field">CPF ou CNPJ * <input name="documento" required maxlength="20" value="<?= e($edit['documento'] ?? '') ?>" placeholder="000.000.000-00"></label>
+          <label class="field">CPF ou CNPJ <input name="documento" maxlength="20" value="<?= e($edit['documento'] ?? '') ?>" placeholder="000.000.000-00"></label>
           <label class="field">RG <input name="rg" maxlength="20" value="<?= e($edit['rg'] ?? '') ?>" placeholder="0.000.000"></label>
-          <label class="field">Telefone * <input name="telefone" required maxlength="30" value="<?= e($edit['telefone'] ?? '') ?>" placeholder="(48) 98822-2534"></label>
-          <label class="field">E-mail * <input type="email" name="email" required maxlength="80" value="<?= e($edit['email'] ?? '') ?>" placeholder="cliente@email.com"></label>
+          <label class="field">Telefone <input name="telefone" maxlength="30" value="<?= e($edit['telefone'] ?? '') ?>" placeholder="(48) 98822-2534"></label>
+          <label class="field">E-mail <input type="email" name="email" maxlength="80" value="<?= e($edit['email'] ?? '') ?>" placeholder="cliente@email.com"></label>
           <label class="field">Nascimento <input type="date" name="nascimento" value="<?= e($edit['nascimento'] ?? '') ?>"></label>
           <label class="field full">Empresa <input name="empresa" maxlength="80" value="<?= e($edit['empresa'] ?? '') ?>" placeholder="Razão social, se houver"></label>
           <label class="field full">Observações <textarea name="obs" maxlength="800" placeholder="Anotações do atendimento"><?= e($edit['obs'] ?? '') ?></textarea></label>

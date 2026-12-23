@@ -21,7 +21,6 @@ require_once __DIR__ . '/nav.php';
 require_once __DIR__ . '/uazapi.php';
 require_once __DIR__ . '/chat.php';
 require_once __DIR__ . '/ops.php';
-require_once __DIR__ . '/conformidade.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/reserva_doc.php';
 require_once __DIR__ . '/reserva_ficha.php';
@@ -1085,9 +1084,6 @@ function normalize_db(array $db): array
     }
     if (!isset($db['veiculos']) || !is_array($db['veiculos'])) {
         $db['veiculos'] = [];
-    }
-    if (!isset($db['acessos']) || !is_array($db['acessos'])) {
-        $db['acessos'] = [];
     }
     lixo_reservas_garantir($db);
     chat_store_garantir($db);
@@ -2350,13 +2346,6 @@ function handle_post(): void
             redirect($volta);
         }
         login_aplicar_sessao((string) ($pendente['role'] ?? 'admin'), (int) ($pendente['motorista_id'] ?? 0));
-        try {
-            com_db('acesso_login', static function (array &$db): bool {
-                conformidade_registrar_acesso($db, (string) ($_SESSION['role'] ?? 'admin'));
-                return true;
-            });
-        } catch (Throwable) {
-        }
         redirect(href('agenda'));
     }
 
@@ -2447,14 +2436,6 @@ function handle_post(): void
                 redirect(href('entrar', ['etapa' => '2fa']));
             }
             login_aplicar_sessao($role !== '' ? $role : 'admin', $motoristaId, $funcId, $verFinanceiro);
-            try {
-                com_db('acesso_login', static function (array &$db) use ($role, $motoristaId): bool {
-                    $quem = $role === 'motorista' ? 'motorista#' . $motoristaId : ($role !== '' ? $role : 'admin');
-                    conformidade_registrar_acesso($db, $quem);
-                    return true;
-                });
-            } catch (Throwable) {
-            }
             redirect(href('agenda'));
         }
         login_falhou();
@@ -3175,20 +3156,6 @@ function acao_legada(array &$db, string $action): array
             if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $err = 'Informe um e-mail válido.';
                 break;
-            }
-            if ($action === 'candidatura_motorista') {
-                $cpfCand = preg_replace('/\D+/', '', clip(post('cpf'), 20)) ?? '';
-                $cnhCand = clip(post('cnh'), 20);
-                $placaCand = mb_strtoupper(clip(post('veiculo_placa'), 12));
-                $anoCand = (int) clip(post('veiculo_ano'), 4);
-                if (strlen($cpfCand) !== 11 || $cnhCand === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    $err = 'A inscrição pede CPF, CNH e e-mail.';
-                    break;
-                }
-                if (clip(post('veiculo_modelo'), 60) === '' || strlen(preg_replace('/\s+/', '', $placaCand) ?? '') < 7 || $anoCand < conformidade_ano_minimo()) {
-                    $err = 'Informe modelo, placa e ano do veículo. Em Florianópolis o carro de turismo pode ter no máximo 8 anos.';
-                    break;
-                }
             }
             $veiculoModelo = clip(post('veiculo_modelo'), 60);
             $veiculoPlaca = mb_strtoupper(clip(post('veiculo_placa'), 12));

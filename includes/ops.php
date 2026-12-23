@@ -1472,10 +1472,6 @@ function motorista_campos(): array
         'cnh' => clip(post('cnh'), 20),
         'categoria' => one_of(post('categoria'), ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'], 'B'),
         'cnh_validade' => post_date('cnh_validade'),
-        'ear' => post('ear') === '1',
-        'certidao' => clip(post('certidao'), 40),
-        'certidao_validade' => post_date('certidao_validade'),
-        'inss' => clip(post('inss'), 20),
         'obs' => clip(post('obs'), 800),
         'pix' => clip(post('pix'), 80),
         'banco' => clip(post('banco'), 40),
@@ -1490,18 +1486,12 @@ function cliente_from_post(): array
     if ($nome === '') {
         return ['Informe o nome do cliente.', null];
     }
-    $emailCli = clip(post('email'), 80);
-    $telefoneCli = clip(post('telefone'), 30);
-    $documentoCli = clip(post('documento'), 20);
-    if ($documentoCli === '' || $telefoneCli === '' || $emailCli === '' || !filter_var($emailCli, FILTER_VALIDATE_EMAIL)) {
-        return ['Informe CPF/CNPJ, telefone e um e-mail válido do cliente.', null];
-    }
     return [null, [
         'nome' => $nome,
         'tipo' => one_of(post('tipo'), ['PF', 'PJ'], 'PF'),
-        'email' => $emailCli,
-        'telefone' => $telefoneCli,
-        'documento' => $documentoCli,
+        'email' => clip(post('email'), 80),
+        'telefone' => clip(post('telefone'), 30),
+        'documento' => clip(post('documento'), 20),
         'rg' => clip(post('rg'), 20),
         'nascimento' => post_date('nascimento'),
         'cidade' => clip(post('cidade'), 60),
@@ -1573,10 +1563,6 @@ function ops_dispatch(array &$db, string $action): ?array
             [$err, $trips] = montar_reservas($db, $current);
             if ($err !== null) {
                 return [$err, ''];
-            }
-            [$erroViagem, $trips] = conformidade_selar_viagens($db, $trips, $current === null);
-            if ($erroViagem !== null) {
-                return [$erroViagem, ''];
             }
             if ($current !== null && (string) ($current['status'] ?? '') !== (string) ($trips[0]['status'] ?? '') && post('confirmar') !== 'sim') {
                 return ['Confirme a mudança de status para continuar.', ''];
@@ -1809,15 +1795,7 @@ function ops_dispatch(array &$db, string $action): ?array
                 'status' => one_of(post('status'), ['ativo', 'manutencao', 'inativo'], 'ativo'),
                 'precificacao' => post('precificacao') === '1',
                 'valor_base' => max(0, post_money('valor_base')),
-                'crlv' => clip(post('crlv'), 20),
-                'crlv_validade' => post_date('crlv_validade'),
-                'seguro_app' => clip(post('seguro_app'), 80),
-                'seguro_validade' => post_date('seguro_validade'),
             ];
-            $erroVeiculo = conformidade_veiculo_erro($row);
-            if ($erroVeiculo !== '') {
-                return [$erroVeiculo, ''];
-            }
             if ($action === 'update_veiculo') {
                 $i = index_of($db['veiculos'], (int) post('id'));
                 if ($i === null) {
@@ -1837,10 +1815,6 @@ function ops_dispatch(array &$db, string $action): ?array
             $campos = motorista_campos();
             if ($nome === '' || $telefone === '') {
                 return ['Informe nome completo e telefone do motorista.', ''];
-            }
-            $erroCadastro = conformidade_motorista_erro(array_merge($campos, ['nome' => $nome, 'telefone' => $telefone]));
-            if ($erroCadastro !== '') {
-                return [$erroCadastro, ''];
             }
             $id = $db['seq']['motorista']++;
             [$erroAcesso, $mot, $senhaClara] = acesso_motorista_aplicar($db, array_merge($campos, [
@@ -1874,10 +1848,6 @@ function ops_dispatch(array &$db, string $action): ?array
             $campos = motorista_campos();
             if ($nome === '' || $telefone === '') {
                 return ['Informe nome completo e telefone do motorista.', ''];
-            }
-            $erroCadastro = conformidade_motorista_erro(array_merge($campos, ['nome' => $nome, 'telefone' => $telefone]));
-            if ($erroCadastro !== '') {
-                return [$erroCadastro, ''];
             }
             $senhaAtual = (string) ($db['motoristas'][$i]['senha'] ?? '');
             $acessoAtual = (string) ($db['motoristas'][$i]['acesso'] ?? '');
@@ -2144,7 +2114,6 @@ function ops_dispatch(array &$db, string $action): ?array
             foreach ([
                 'nome' => 80, 'razao' => 120, 'cnpj' => 20, 'telefone' => 30, 'email' => 80,
                 'cidade' => 60, 'endereco' => 160, 'pix' => 80, 'rep_legal' => 80, 'whatsapp' => 30,
-                'inscricao_municipal' => 30, 'regime_tributario' => 40, 'encarregado_nome' => 80, 'encarregado_email' => 80,
             ] as $key => $max) {
                 if (array_key_exists($key, $_POST)) {
                     $db['settings'][$key] = clip(post($key), $max);
@@ -2152,15 +2121,6 @@ function ops_dispatch(array &$db, string $action): ?array
             }
             if (array_key_exists('uf', $_POST)) {
                 $db['settings']['uf'] = strtoupper(clip(post('uf'), 2));
-            }
-            $cnpjDigitos = preg_replace('/\D+/', '', (string) ($db['settings']['cnpj'] ?? '')) ?? '';
-            $emailEmpresa = trim((string) ($db['settings']['email'] ?? ''));
-            $emailEnc = trim((string) ($db['settings']['encarregado_email'] ?? ''));
-            if (trim((string) ($db['settings']['razao'] ?? '')) === '' || strlen($cnpjDigitos) !== 14 || trim((string) ($db['settings']['telefone'] ?? '')) === '' || !filter_var($emailEmpresa, FILTER_VALIDATE_EMAIL) || trim((string) ($db['settings']['endereco'] ?? '')) === '' || trim((string) ($db['settings']['cidade'] ?? '')) === '') {
-                return ['Informe razão social, CNPJ, telefone, e-mail, cidade e endereço da empresa.', ''];
-            }
-            if (trim((string) ($db['settings']['inscricao_municipal'] ?? '')) === '' || trim((string) ($db['settings']['encarregado_nome'] ?? '')) === '' || !filter_var($emailEnc, FILTER_VALIDATE_EMAIL)) {
-                return ['Informe a inscrição municipal, o nome do encarregado de dados e o e-mail do encarregado.', ''];
             }
             $img = save_image_setting($db, 'logo', 'logo');
             if ($img !== null) {
